@@ -1,0 +1,7 @@
+{
+  "servers": {
+    "cinewave-app": {
+      "url": "https://gitmcp.io/Zenda-Cross/vega-app"
+    }
+  }
+}

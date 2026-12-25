@@ -1,0 +1,403 @@
+# CineWave Providers — Project Documentation (`antigravity.md`)
+
+> Auto-generated comprehensive map of `cinewave-providers` (`d:\Downloads\vega-providers-main`), grounded in source files and the `graphify-out/` AST + semantic knowledge graph (2,883 nodes · 7,310 edges · 197 communities).
+
+> **Rename Note (CineWave):** Internal branding, provider ID (`providers/cinewave/`), build headers (`// @cinewave-provider`, `// @cinewave-version`), cache/kvStore/DOM keys, skill path (`.agents/skills/create-cinewave-provider/`), extractor (`providers/extractors/cinewavedrive.ts`), and tests have been renamed to **CineWave**. External upstream URLs (`Zenda-Cross/vega-providers`, `gitmcp.io/Zenda-Cross/vega-app`, `vega.8man.in`, `vega-app.in`) and third-party streaming site selectors (`vegamoviez.im`, `VegaMovies`, `a[href*='vegadrive']`, `"vegas"`) were preserved so links and scrapers stay functional. Pre-built `dist/` requires `npm install && npm run build` (because `node_modules/` is not installed locally).
+
+---
+
+## 1. What This Project Is
+
+**CineWave Providers** is the official-style extension/scraper repository for the **CineWave App** (React Native / Android / Android TV / desktop media client). Each **provider** lives in its own folder under `providers/<id>/` and implements scraping/API logic to return catalogs, posts, search results, metadata, dynamic episode lists, and playable stream URLs (including optional subtitles, skip timings, previews, and DRM configs).
+
+### Runtime Sandbox & Execution Model
+Providers execute inside a strict, isolated JavaScript sandbox (Web Worker / JavaScriptCore) inside the CineWave App:
+- **No third-party npm packages** at runtime inside provider code (each module is bundled standalone with `esbuild`).
+- **No Node.js built-ins** (`fs`, `path`, `child_process`, etc.) — `build-bundled.js` even strips `require('node:...')` to `{}`.
+- **Injected `providerContext` only**: `axios`, `cheerio`, `commonHeaders`, `openWebView` (for WAF/login WebView solving), `kvStore` (persistent per-provider key-value storage), and optional `getCookies`.
+- **Single-file independent bundles**: Each of `catalog.ts`, `posts.ts`, `meta.ts`, `stream.ts`, `episodes.ts`, and `settings.ts` is bundled separately into `dist/<provider>/<module>.js` (CommonJS, ES2015 target, Terser-minified with `mangle: false`, stamped with `// @cinewave-provider <id>` and `// @cinewave-version <version>` headers).
+
+### Data Execution Flow
+
+```mermaid
+flowchart LR
+    M["manifest.json / manifest-nsfw.json"] --> C["catalog.ts (catalog, genres)"]
+    C --> P["posts.ts (getPosts / getSearchPosts)"]
+    P --> D["getDetails() (optional, catalog-only)"]
+    P --> MT["meta.ts (getMeta -> Info + linkList)"]
+    MT -->|directLinks| S["stream.ts (getStream -> Stream[])"]
+    MT -->|episodesLink| E["episodes.ts (getEpisodes -> EpisodeLink[])"]
+    E --> S
+    ST["settings.ts (getSettingsSchema, onSettingsAction)"] -.->|kvStore| P & MT & E & S
+    U["urls.json via getBaseUrl()"] -.-> P & MT & E & S
+```
+
+### Summary Metrics (Verified on Disk)
+| Category | Count |
+| --- | ---: |
+| Main manifest entries (`manifest.json`) | 73 (44 enabled, 29 disabled) |
+| NSFW manifest entries (`manifest-nsfw.json`) | 3 (3 enabled, 0 disabled) |
+| Provider folders (`providers/<id>/`, excl. `extractors/`) | 76 (100% matched to manifests) |
+| Shared core modules (`providers/*.ts`) | 13 |
+| Shared extractors (`providers/extractors/*.ts`) | 18 (16 actively imported, 2 unused) |
+| Dynamic URL registry entries (`urls.json`) | 54 |
+| Test files (`tests/`) | 41 |
+| Brand icon assets (`assets/`) | 50 |
+| Built bundles (`dist/`) | 75 provider dirs + `headers.js` + `providerContext.js` |
+
+---
+
+## 2. Root Files & Configuration
+
+| File | Size / Lines | What It Is & How It Works |
+| --- | --- | --- |
+| `package.json` | 44 lines | CommonJS npm manifest (`cinewave-providers` v1.0.0). Defines scripts: `build` (`node build-bundled.js`), `build:dev` (unminified via `SKIP_MINIFY=true`), `dev` (`dev-server.js`), `auto` (`auto-dev.js`), `test` (`tests/test-providers.js`), `test:provider` (`tests/test-provider.js`), `test:unit` (builds then runs 4 fixed `node --test` suites: `internetArchive`, `internetArchive-links`, `extraflix`, `netMirror-verify`), `watch` / `watch:dev` / `dev:auto` / `start`. Key runtime/test deps: `axios`, `cheerio`, `curl-cffi-node`, `tls-impersonate`, `zod`; devDeps: `esbuild`, `terser`, `typescript`, `express`, `cors`, `nodemon`, `concurrently`, `cross-env`, `playwright-core`. |
+| `package-lock.json` | ~115 KB | Locked npm dependency tree. |
+| `tsconfig.json` | 14 lines | TypeScript compiler config: `target: "es2015"`, `module: "commonjs"`, `rootDir: "./providers"`, `outDir: "./dist"`, `strict: true`, `esModuleInterop: true`, `skipLibCheck: true`, `forceConsistentCasingInFileNames: true`. Used for type-checking (`npx tsc --noEmit`); actual bundling uses `esbuild`. |
+| `build-bundled.js` | 251 lines | Primary build script. Reads `manifest.json` and `manifest-nsfw.json`, validates provider headers via `provider-build-metadata.js` before clearing `dist/`, bundles shared `headers.ts` & `providerContext.ts`, then bundles all 6 module names (`catalog`, `posts`, `meta`, `stream`, `episodes`, `settings`) per provider directory with `esbuild` (`platform: "node"`, `format: "cjs"`, `target: "es2015"`, `treeShaking: true`, `keepNames: true`). Replaces `require('node:...')` with `{}`, rewrites `__toCommonJS` / `__export` into explicit `exports.<name> = <local>` assignments for React Native compatibility, optionally minifies with `terser` (`mangle: false`, comments stripped), and prepends the `@vega-provider` / `@cinewave-version` header **after** minification. |
+| `provider-build-metadata.js` | 21 lines | Exports `createProviderHeader(entry)` (validates safe ID/version chars and emits `// @cinewave-provider <id>\n// @cinewave-version <version>\n`) and `extractManifestProviders(parsed)` (supports array or `{ providers }` manifest shape, skipping `{ type: "source" }` header rows without `value`). |
+| `dev-server.js` | 188 lines | Express local test server on port `3001` with wildcard CORS for loading bundles on a mobile device over LAN. Routes: `GET /manifest.json`, `GET /dist/:provider/:file`, `POST /build` (runs `npm run build:dev`), `GET /status`, `GET /providers`, `GET /health`. **Known bug:** `getBuildTime()` references `this.rootDir` instead of `this.currentDir` (line 142), which throws when `GET /status` is hit. |
+| `auto-dev.js` | 215 lines | Orchestrator CLI (`npm run auto`). Verifies required dev packages, runs initial `npm run build:dev`, starts `npx nodemon` watcher on `providers/`, then starts `dev-server.js` after 2s. Handles `SIGINT`/`SIGTERM` cleanly. |
+| `nodemon.json` | 16 lines | Watches `providers/` for `.ts` changes (ignoring `node_modules`, `dist`, `*.test.ts`), debounces `1000ms`, runs `npm run build:dev`. |
+| `manifest.json` | 630 lines | Registry for 72 main providers (plus 1 `{ type: "source", name: "Zenda-Cross" }` header). Fields per entry: `display_name`, `value` (folder ID), `version`, `icon` (jsDelivr CDN URL to `assets/`), `type` (`global`/`india`/`english`/`anime`/`italy`), `disabled`, optional `hasSettings`, `moduleVersionHeader`, `capabilities`, `linkIdentity` (e.g., `animesub`). |
+| `manifest-nsfw.json` | 34 lines | Separate registry for 3 adult providers (`missav`, `xhamster`, `pornhub`), each setting `"adult": true` (plus 1 source header `"Zenda-Cross (NSFW)"`). |
+| `urls.json` | 214 lines | Live mutable base-URL registry (53 entries mapping keys like `CineWave`, `Moviesmod`, `hdhub`, `nfMirror`, `aniDream`, `ExtraFlix`, etc. to `{ name, url }`). Read at runtime from GitHub raw URL by `providers/getBaseUrl.ts` and updated daily by `.github/workflows/check-urls.yml`. |
+| `README.md` | 38 lines | Project overview with CineWave install badges (main & NSFW manifests), donation badge, DMCA notice, and links to docs/skills. |
+| `AGENTS.md` | ~260 lines | Strict AI-agent rules for creating/editing CineWave providers: directory layout, exact API signatures, `LinkList` rules, sandbox restrictions, execution order, error handling, CLI testing, bundling, `settings.ts` (including action buttons), and `kvStore` usage. |
+| `.gitignore` | 4 lines | Ignores `node_modules/`, `build/`, `*.log`, `*.env`. (Note: `dist/` is tracked / not ignored; `graphify-out/` is also not ignored.) |
+| `antigravity.md` | this file | Full repository map and architecture reference. |
+
+---
+
+## 3. Documentation, Tooling & CI Directories
+
+### `docs/` (3 files)
+| File | Lines | Purpose |
+| --- | --- | --- |
+| `docs/hold-to-preview.md` | 25 | Specification for optional `Post.preview` (`url`, `type: "video" \| "gif" \| "image"`, `headers`) and legacy `previewVideo`/`previewGif`/`previewHeaders` for hold-to-preview on Home/Search cards. |
+| `docs/provider-capabilities.md` | 180 | Specification for optional manifest `capabilities` (`"catalog"`, `"stream"`, `"search"`), single-file catalog-only extensions (`getPosts`, `getDetails`, `getSearchPosts` in `catalog.ts`), manifest `linkIdentity` for matching legacy saved JSON links, configurable catalog `filters`/`customFilters`, and Feed hero enrichment priority. |
+| `docs/provider-drm.md` | 66 | Specification for JSON-serializable `Stream.drm`: inline ClearKey (`type: "clearkey"`, `clearKeys: { [hexKid]: hexKey }`, Android/Android TV Media3 only) and license-server DRM (`widevine`, `playready`, `clearkey`, `fairplay` with separate `drm.headers`). Notes DRM is excluded from downloads/casting. |
+
+### `.github/` (3 files)
+| File | Lines | Purpose |
+| --- | --- | --- |
+| `.github/scripts/url-checker.js` | 147 | Iterates all entries in `urls.json`, follows up to 5 redirects (10s timeout), detects origin changes, rewrites `urls.json`, and prints `### UPDATED_PROVIDERS_START ###` ... `### UPDATED_PROVIDERS_END ###` pipe-delimited diffs. |
+| `.github/workflows/check-urls.yml` | 89 | Runs daily at `00:00 UTC` (plus manual dispatch). Executes `url-checker.js`, commits/pushes updated `urls.json` with `[skip ci]`, and posts a Discord webhook embed if `DISCORD_WEBHOOK` secret is set. |
+| `.github/workflows/test-providers.yml` | 29 | Runs daily at `00:00 UTC` (plus manual dispatch). Runs `npm ci \|\| npm install`, `npm run build`, and `npm test` (integration test runner). |
+
+### `.agents/` (3 files)
+| File | Lines | Purpose |
+| --- | --- | --- |
+| `.agents/skills/create-cinewave-provider/SKILL.md` | 51 | Step-by-step skill guide for creating, porting, or updating CineWave providers, registering in manifests, reusing shared helpers/extractors, building, and verifying. |
+| `.agents/skills/create-cinewave-provider/agents/openai.yaml` | 4 | UI metadata (`display_name`, `short_description`, `default_prompt`) for the skill. |
+| `.agents/skills/create-cinewave-provider/scripts/check-provider.cjs` | 80 | Static bundle checker: verifies unique manifest entry across both manifests, `adult: true` for NSFW, exact `@vega-provider`/`@cinewave-version` header stamps, source-vs-bundle parity, capability-required exports, and `hasSettings` parity with `settings.ts` without executing handlers. |
+
+### `.vscode/` (2 files)
+| File | Lines | Purpose |
+| --- | --- | --- |
+| `.vscode/mcp.json` | 7 | Configures the `cinewave-app` MCP server pointing to `https://gitmcp.io/Zenda-Cross/vega-app`. |
+| `.vscode/tasks.json` | 12 | Default VS Code build task (`npx tsc --init`). |
+
+### `assets/` (50 files)
+PNG, JPG, and WebP provider icons referenced by `manifest.json` via jsDelivr CDN URLs:
+`1cinevood.png`, `1flex.png`, `4khdhub.png`, `Joya9tv.png`, `aniDream.png`, `anikoto.png`, `animesalt.png`, `animeworld.png`, `autoEmbed.png`, `castle.png`, `cinefreak.png`, `cncverse.png`, `disneyMirror.webp`, `dramacool.png`, `drive.png`, `durbinLive-square.jpg`, `durbinLive.jpg`, `eonMovies.png`, `everything.png`, `extraflix.png`, `gokuHD.png`, `hdhub4u.png`, `internetArchive.png`, `kartoons.png`, `katmovies.png`, `kickAssAnime.png`, `kissKh.png`, `kmMovies.png`, `liveTgTv.jpg`, `liveTv.png`, `luxMovies.png`, `mod.png`, `movieBoxWeb.png`, `movielinkdb.png`, `movies4u.png`, `moviezwap.png`, `multi.png`, `mxplayer.png`, `netflixMirror.webp`, `piratexplay.png`, `primeMirror.webp`, `rareanimes.png`, `showbox.png`, `topmovies.png`, `torrentio.png`, `uhd.webp`, `cinewave.png`, `world4u.png`, `youtube.png`, `zeefliz.jpg`.
+
+### `dist/`
+Compiled output generated by `npm run build` (`build-bundled.js`). Contains 75 provider subdirectories (each holding compiled `<module>.js` bundles with version stamp headers) plus root `dist/headers.js` and `dist/providerContext.js`.
+
+### `graphify-out/`
+Generated knowledge graph artifacts:
+- `graph.json` — raw NetworkX-compatible graph (2,883 nodes, 7,313 edges, 214 communities with curated labels).
+- `GRAPH_REPORT.md` — audit report with God Nodes, surprising connections, communities, and suggested questions.
+- `graph.html` — interactive browser visualization (full graph, since 2,883 nodes ≤ 5,000 threshold).
+- `manifest.json` — incremental scan manifest for future `graphify --update`.
+- `cost.json` — cumulative token cost tracker (0 input / 0 output tokens for this run).
+
+---
+
+## 4. Shared Core Modules (`providers/*.ts`)
+
+These 11 TypeScript files live directly under `providers/` and are imported by providers (and bundled inline into each module by `esbuild`).
+
+| File | Lines | Key Exports | What It Does & How It Works |
+| --- | ---: | --- | --- |
+| `providers/types.ts` | 375 | `Post`, `PostPreview`, `PostExternalIds`, `ProviderCapability`, `TextTracks`, `SkipInterval`, `StreamDrm`, `Stream`, `Info`, `EpisodeLink`, `Link`, `Catalog`, `CatalogFilterConfig`, `CatalogCustomFilter`, `ProviderDetails`, `CatalogList`, `ProviderType`, `OpenWebViewOptions`, `OpenWebViewResult`, `ProviderKvStore`, `SettingsField`, `SettingsButtonField`, `ProviderContext`, `Content` | Single source of truth for all provider contracts, return types, filter definitions, settings schemas, DRM config, and sandbox context. Highest-connectivity God Node (`ProviderContext`: 332 edges). |
+| `providers/providerContext.ts` | 146 | `providerContext` | Node/local-runtime context shim that hijacks `axios.defaults.adapter` and `global.fetch` through `curl-cffi-node` (`impersonate: "chrome120"`, `verify: false`) with manual brotli/gzip/deflate decompression via `zlib`. **Note:** exports `{ axios, Aes: null, commonHeaders: headers, cheerio }` (omits `openWebView` and `kvStore`; tests use `tests/provider-test-context.js` instead). |
+| `providers/headers.ts` | 19 | `headers` | Default desktop Chrome 131 navigation headers (`User-Agent`, `Accept`, `Accept-Language`, `sec-ch-ua*`, `Sec-Fetch-*`, `Upgrade-Insecure-Requests`, `Cache-Control`). |
+| `providers/http.ts` | ~96 | `DEFAULT_REQUEST_TIMEOUT_MS`, `getApiHeaders`, `stripBom`, `safeJsonParse`, `isCloudflareChallenge`, `redactUrl`, `mapWithConcurrency` | Shared API headers (without navigation `Sec-Fetch-*`), BOM-safe JSON parsing, Cloudflare challenge detection, credential/query redaction, and bounded async concurrency. |
+| `providers/html.ts` | ~36 | `toAbsoluteUrl`, `parseYear`, `extractImdbId`, `dedupePosts` | Shared URL normalization, year/IMDb extraction, and post deduplication by stable `id`/`link`. |
+| `providers/getBaseUrl.ts` | 82 | `getBaseUrl` | Fetches `urls.json` from GitHub raw (`raw.githubusercontent.com/Zenda-Cross/cinewave-providers/refs/heads/main/urls.json`) with a 1-hour TTL cache stored on `providerGlobal.__cinewaveProviderBaseUrlCache__` (or `globalThis`), request deduplication, and stale-cache fallback on failure. |
+| `providers/providerErrors.ts` | 29 | `throwProviderError` | Normalizes provider errors into `<provider> <operation> failed: HTTP <status> | URL <url> | <message>`. Second most connected God Node (259 edges). |
+| `providers/tracking.ts` | 189 | `toValidSeason`, `toValidEpisode`, `extractConfidentSeason`, `extractConfidentEpisode`, `withEpisodeTracking`, `annotateEpisodeLinks`, `annotateLinkList` | Conservative regex parser for single unambiguous season (`0–999`, preserving season 0) and episode (`1–9999`) numbers while rejecting multi-season ranges, batch/zip packs, fractional episodes, years (`1900–2100`), and common resolutions (`360–2160`). |
+| `providers/formatSeasonLinks.ts` | 34 | `formatSeasonTitle`, `formatSeasonLinks` | Reformats messy release headings into clean bullet-separated titles (`Season 1 • EP 1–8 • 1080p • WEB-DL • DDP 5.1 • x265 • 1.2 GB/episode`) while preserving unrecognized details and original link data. |
+| `providers/getCinemetaMeta.ts` | 296 | `getCinemetaMeta`, `applyCinemetaMeta`, `getCinemetaSeason`, `addCinemetaContext`, `readCinemetaContext`, `formatEpisodeTitle`, `getEpisodeNumber`, `enrichCinemetaEpisodes`, `CinemetaMeta`, `CinemetaVideo` | Fetches series/movie metadata from `v3-cinemeta.strem.io/meta/...json`, resolves TMDb IDs to IMDb IDs via TMDb `/external_ids`, caches in `providerGlobal.__cinewaveCinemetaCache__`, passes `{ imdbId, season }` through URL hash (`#cinemetaMeta=...`) to `episodes.ts`, and enriches episode thumbnails/descriptions only on unambiguous 1-to-1 matches. |
+| `providers/aniskip.ts` | 341 | `resolveMalIdFromKitsu`, `resolveKitsuIdFromMal`, `resolveMalIdFromTitle`, `fetchAniSkipTimings`, `fetchAnimeSkipTimings`, `enrichAnimeEpisodesWithSkipTimings` | Maps Kitsu/MAL/title IDs via Kitsu Edge API (`kitsu.io/api/edge/...`), fetches OP/ED/recap skip intervals from `api.aniskip.com/v2/skip-times/...`, caches on `providerGlobal.__cinewaveAniSkipCache__`, and falls back to `theintrodb.ts` when IMDb ID + season are available. |
+| `providers/theintrodb.ts` | 192 | `fetchTheIntroDbSkipTimings`, `enrichEpisodesWithSkipTimings`, `TheIntroDbParams` | Queries `api.theintrodb.org/v2/media` by `imdb_id`/`tmdb_id`, `season`, and `episode`; converts `start_ms`/`end_ms` to seconds (`SkipInterval[]`) for Intro, Recap, Credits, and Preview. Caches on `providerGlobal.__cinewaveTheIntroDbCache__`. |
+| `providers/netMirrorCommon.ts` | 2,474 | `getNetMirrorBaseUrl`, `getNetMirrorMobileHeaders`, `mergeCookieHeaders`, `stripNetMirrorManagedCookies`, `isCloudflareChallenge`, `extractNetMirrorVerifyConfig`, `netMirrorRequest`, `unlockNetMirrorMobileSession`, `getNetMirrorCookie`, `resolveNewTvApiBase`, `getPosterUrl`, `getEpisodePosterUrl`, `netMirrorSearch`, `getCachedHomeTrays`, `netMirrorGetPosts`, `netMirrorGetMeta`, `netMirrorGetEpisodes`, `netMirrorGetStream`, `NetMirrorOtt`, `DEFAULT_NETMIRROR_BASE_URL`, `NETMIRROR_APP_UA` | Complete shared engine powering `netflixMirror` (`ott=""`), `primeMirror` (`ott="pv"`), and `disneyMirror` (`ott="hs"`). Handles dynamic domain discovery via `mobiledetects.*`/`mobidetect.*`, cross-origin redirect healing, Cloudflare challenge detection & WebView solving, `t_hash_t` cookie verification polling (`userver` + `verify2.php`), home tray caching, search, metadata, episodes, and HLS stream/subtitle extraction. |
+
+---
+
+## 5. Shared Extractors (`providers/extractors/*.ts`)
+
+18 reusable host/embed extractors. Providers import only what they need; `esbuild` bundles them inline per provider module.
+
+| Extractor | Lines | Exports | Used By |
+| --- | ---: | --- | --- |
+| `hubcloud.ts` | 478 | `hubcloudExtractor` | `1cinevood`, `4khdhub`, `Joya9tv`, `cinefreak`, `cinemaLuxe`, `drive`, `eonMovies`, `extraflix`, `hdhub4u`, `katMovieFix`, `katmovies`, `kmMovies`, `luxMovies`, `mkvDrama`, `mod`, `movielinkdb`, `movies4u`, `rareanimes`, `skyMovieHD`, `topmovies`, `uhd`, `cinewave`, `zeefliz` (23 providers) |
+| `gdflix.ts` | 217 | `gdflixExtractor` | `Joya9tv`, `cinemaLuxe`, `drive`, `filmyfly`, `katmovies`, `mkvDrama`, `mod`, `topmovies`, `uhd`, `zeefliz` (10 providers) |
+| `gofile.ts` | 174 | `gofileExtractor` | `kmMovies`, `mkvDrama`, `protonMovies` |
+| `abbasy.ts` | 316 | `abyssExtractor`, `getAbyssStream`, `hubcloudExtractor` | `animesalt`, `animeworld` |
+| `flixcloud.ts` | 469 | `FLIXCLOUD_BASE_URL`, `FlixCloudDownloadMetadata`, `FlixCloudResolvedMkv`, `decodeFlixCloudDevalue`, `normalizeQuality`, `parseLastProgressEvent`, `resolveFlixCloudMkv` | `aniDream`, `animesalt` |
+| `zcloud.ts` | 346 | `zcloudExtractor` | `cinefreak`, `zeefliz` |
+| `zypter.ts` | 92 | `zypterExtractor`, `getZephyrFlickStream` | `animesalt`, `animeworld` |
+| `cinejoy.ts` | 673 | `extractCinejoyStreams` | `autoEmbed` |
+| `movy.ts` | 344 | `extractMovyStreams` | `autoEmbed` |
+| `st111477.ts` | 66 | `extractSt111477Streams` | `autoEmbed` |
+| `vidstuck.ts` | 1,107 | `extractVidstuckStreams` (includes inline AES/MD5 crypto) | `autoEmbed` |
+| `cineverse.ts` | 260 | `cineverseExtractor`, `getCineverseStream` | `multi` |
+| `iqst.ts` | 538 | `iqstExtractor`, `getIqstStream` | `multi` |
+| `vidbolt.ts` | 324 | `vidboltExtractor`, `getVidboltStream` | `multi` |
+| `supeVideo.ts` | 41 | `superVideoExtractor` | `guardahd` |
+| `cinewavedrive.ts` | 149 | `cinewavedriveExtractor` | `cinewave` |
+| `buzzheavier.ts` | 52 | `buzzheavierExtractor` | *(unused currently)* |
+| `transferit.ts` | 45 | `transferitExtractor` | *(unused currently)* |
+
+---
+
+## 6. Providers Catalog (`providers/<id>/` — All 75 Providers)
+
+Standard provider files: `catalog.ts` (categories/genres), `posts.ts` (listings & search), `meta.ts` (details & `linkList`), `episodes.ts` (optional dynamic season fetch), `stream.ts` (final media URLs), `settings.ts` (optional Provider Manager UI). Additional provider-specific helper files are noted inline.
+
+### A. Main Manifest — Enabled Providers (43)
+
+| ID (`providers/<id>/`) | Display Name | Ver | Type | Flags | Files (line counts) | Extractors / Key Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| `1cinevood` | Cinewood | 1.39 | global | settings | `catalog(4)`, `episodes(155)`, `helper(84)`, `meta(256)`, `posts(135)`, `settings(43)`, `stream(74)` | `hubcloud`, Cinemeta, IntroDB, `urls:1cinevood` |
+| `1flex` | 1Flex | 1.1.3 | global | — | `catalog(36)`, `crypto(1093)`, `episodes(82)`, `makimaJs(3102)`, `meta(134)`, `posts(118)`, `probe(189)`, `stream(269)`, `vidy(377)` | TMDb-style `/discover/*` catalog; custom WASM/JS runtime (`makimaJs.ts`), stream crypto/session cache (`crypto.ts`), `vidy.ts` & `probe.ts` |
+| `4khdhub` | 4khdHub | 2.22 | global | settings | `catalog(21)`, `meta(104)`, `posts(95)`, `settings(35)`, `stream(218)` | `hubcloud`, `formatSeasonLinks`, `urls:4khdhub` |
+| `aniDream` | AniDream | 1.7 | anime | hdr | `catalog(52)`, `client(357)`, `episodes(35)`, `flixcloud(2)`, `meta(117)`, `posts(160)`, `seroval(252)`, `stream(308)` | RPC server-fn client (`client.ts`), custom `seroval.ts` codec, `flixcloud` re-export, `urls:aniDream` |
+| `anikoto` | Anikoto | 2.4 | anime | — | `catalog(54)`, `meta(287)`, `posts(132)`, `settings(19)`, `stream(843)` | Anime streaming scraper (`settings.ts` exists though manifest omits `hasSettings`) |
+| `animesalt` | AnimeSalt | 1.4 | anime | settings | `catalog(15)`, `episodes(230)`, `meta(166)`, `posts(245)`, `settings(58)`, `shared(227)`, `stream(582)` | `abbasy`, `flixcloud`, `zypter`, `shared.ts`, `urls:animesalt` |
+| `animesub` | AnimeSub+ | 2.0 | anime | settings, `linkIdentity` | `catalog(78)`, `meta(355)`, `posts(315)`, `settings(96)`, `stream(774)` | MAL/Kitsu catalogs, `aniskip`, Cinemeta, IntroDB; declares `linkIdentity` (`mal:` / `kitsu:`) |
+| `animeworld` | AnimeWorld | 1.1 | anime | settings | `catalog(10)`, `episodes(246)`, `meta(135)`, `posts(156)`, `settings(58)`, `stream(132)` | `abbasy`, `zypter`, `urls:animeworld` |
+| `autoEmbed` | MultiStream | 3.13 | global | settings | `catalog(21)`, `meta(141)`, `posts(119)`, `settings(34)`, `stream(231)` | Aggregator using `cinejoy`, `movy`, `st111477`, `vidstuck`, Cinemeta, IntroDB |
+| `castle` | Castle TV | 1.3 | global | — | `castleCore(426)`, `catalog(6)`, `episodes(42)`, `meta(102)`, `posts(115)`, `stream(92)` | Custom AES-128-CBC API core (`castleCore.ts`), `urls:castle` |
+| `cncverse` | CNCVerse | 1.10 | global | settings | `bridge(600)`, `catalog(66)`, `episodes(45)`, `meta(142)`, `posts(301)`, `settings(109)`, `stream(89)` | Per-user Stremio-style CNCVerse Bridge client (`bridge.ts`); WebView setup flow auto-captures `currentManifestUrl` |
+| `disneyMirror` | DisneyMirror | 2.8 | global | settings | `catalog(21)`, `episodes(17)`, `meta(17)`, `posts(49)`, `settings(29)`, `stream(26)` | Thin wrapper over `netMirrorCommon.ts` (`ott="hs"`) |
+| `dramacool` | DramaCool | 1.5 | global | — | `aes(225)`, `catalog(11)`, `meta(208)`, `posts(150)`, `stream(213)` | Inline AES helper (`aes.ts`), `urls:dramacool` / `urls:asianc` |
+| `drive` | MoviesDrive | 2.32 | global | settings | `catalog(62)`, `episodes(181)`, `meta(187)`, `posts(183)`, `settings(43)`, `stream(97)` | `gdflix`, `hubcloud`, Cinemeta, IntroDB, `urls:drive` |
+| `eonMovies` | EonMovies | 1.19 | global | settings | `catalog(11)`, `meta(96)`, `posts(86)`, `settings(35)`, `stream(665)` | `hubcloud`, `formatSeasonLinks` |
+| `extraflix` | ExtraFlix | 1.1 | global | hdr | `catalog(82)`, `meta(284)`, `posts(224)`, `stream(340)` | `hubcloud`, `getBaseUrl` |
+| `gokuHD` | GokuHD | 1.8 | global | — | `catalog(17)`, `episodes(2)`, `meta(142)`, `posts(156)`, `stream(66)` | Re-exports `../cinewave/episodes` & `../cinewave/stream` |
+| `hdhub4u` | HdHub4u | 2.31 | global | settings | `catalog(62)`, `meta(194)`, `posts(134)`, `settings(51)`, `stream(226)` | `hubcloud`, Cinemeta, IntroDB, `formatSeasonLinks`, `urls:hdhub` |
+| `hdplay4u` | HDPlay4u | 1.0 | india | hdr | `catalog`, `meta`, `posts`, `stream` | Public HTML catalog + `/api/search.php` JSON + `window.__PA_PLAY__` public metadata (never touches gated `k` v2 PoW blob) + Cinemeta/IntroDB; `stream.ts` re-exports `../autoEmbed/stream` by IMDb/TMDB ID (`urls:hdplay4u`) |
+| `internetArchive` | Internet Archive | 1.2 | global | settings, hdr | `api(308)`, `catalog(46)`, `meta(98)`, `posts(72)`, `settings(51)`, `stream(105)` | Standalone `archive.org` API client (`api.ts`) with license & sort settings |
+| `kartoons` | Kartoons | 1.12 | anime | settings | `catalog(22)`, `episodes(114)`, `headers(175)`, `meta(169)`, `posts(42)`, `settings(16)`, `stream(431)` | Custom auth/header helper (`headers.ts`) |
+| `kartoons2` | Kartoons2 | 1.02 | anime | — | `catalog(10)`, `episodes(73)`, `meta(149)`, `posts(148)`, `stream(181)` | Alternate Kartoons scraper |
+| `katmovies` | KatMoviesHd | 1.41 | global | settings | `catalog(58)`, `episodes(271)`, `meta(322)`, `posts(178)`, `settings(43)`, `stream(225)` | `gdflix`, `hubcloud`, Cinemeta, IntroDB, `urls:kat` |
+| `kickAssAnime` | KickAssAnime | 1.7 | anime | — | `baseUrl(99)`, `catalog(31)`, `meta(139)`, `posts(118)`, `stream(233)` | Dynamic domain resolver (`baseUrl.ts`), `urls:kickAssAnime` |
+| `kissKh` | KissKh | 1.6 | english | — | `catalog(21)`, `keyGenerator(278)`, `meta(74)`, `posts(87)`, `stream(208)` | Custom request key/signature generator (`keyGenerator.ts`), `urls:kissKh` |
+| `liveTv` | Live TV | 1.1 | global | hdr | `catalog(48)`, `crypto(370)`, `m3u(311)`, `meta(40)`, `posts(62)`, `sources(608)`, `stream(152)` | Aggregates multiple M3U/JSON live TV feeds (PlutoTV, iptv-org, TVGarden, FanCode, Playbox, Dangal, SunXT, Sony, Clown) with AES decryption (`crypto.ts`) & inline ClearKey DRM parsing (`m3u.ts`) |
+| `luxMovies` | RogMovies | 2.38 | india | settings | `catalog(102)`, `episodes(112)`, `meta(344)`, `posts(177)`, `settings(43)`, `stream(126)` | `hubcloud`, Cinemeta, IntroDB, `urls:lux` |
+| `mod` | MoviesMod | 2.16 | global | — | `catalog(86)`, `episodes(63)`, `meta(93)`, `posts(102)`, `request(49)`, `stream(608)` | `gdflix`, `hubcloud`, WAF-aware `request.ts`, `urls:Moviesmod` |
+| `movieBoxWeb` | MovieBox Web | 2.17 | global | settings | `catalog(8)`, `episodes(68)`, `meta(143)`, `playCrypto(810)`, `posts(237)`, `settings(51)`, `stream(426)`, `utils(213)` | Inline AES-256-GCM playback crypto (`playCrypto.ts`), session utils (`utils.ts`) |
+| `movielinkdb` | MovieLinkBD | 1.04 | india | — | `catalog(7)`, `episodes(274)`, `meta(406)`, `posts(167)`, `stream(477)` | `hubcloud`, `urls:movielinkbd` / `urls:movielinkdb` |
+| `movies4u` | Movies4U | 1.34 | global | settings | `catalog(11)`, `episodes(167)`, `meta(214)`, `posts(215)`, `settings(43)`, `stream(225)` | `hubcloud`, Cinemeta, IntroDB, `urls:movies4u` |
+| `moviezwap` | MoviezWap | 1.4 | india | — | `catalog(21)`, `episodes(45)`, `meta(102)`, `posts(77)`, `stream(35)` | `formatSeasonLinks`, `urls:moviezwap` |
+| `mxplayer` | MX Player | 1.4 | india | — | `catalog(22)`, `episodes(93)`, `meta(48)`, `page(91)`, `posts(125)`, `stream(107)` | Page parser helper (`page.ts`) |
+| `netflixMirror` | NetflixMirror | 2.17 | global | settings | `catalog(21)`, `episodes(17)`, `meta(17)`, `posts(49)`, `settings(29)`, `stream(26)` | Thin wrapper over `netMirrorCommon.ts` (`ott=""`) |
+| `piratexplay` | PirateXPlay | 1.0 | anime | hdr | `catalog(26)`, `episodes(60)`, `meta(125)`, `posts(131)`, `stream(669)` | Standalone anime scraper |
+| `primeMirror` | PrimeMirror | 2.16 | global | settings | `catalog(21)`, `episodes(17)`, `meta(17)`, `posts(49)`, `settings(29)`, `stream(26)` | Thin wrapper over `netMirrorCommon.ts` (`ott="pv"`) |
+| `rareanimes` | Rareanimes | 1.2 | india | hdr | `catalog(10)`, `cinemeta(7)`, `episodes(129)`, `meta(415)`, `posts(242)`, `stream(246)` | `hubcloud`, `cinemeta.ts` re-export, `urls:RareAnimes` |
+| `showbox` | ShowBox | 1.9 | english | settings | `catalog(17)`, `episodes(49)`, `meta(73)`, `posts(99)`, `settings(19)`, `stream(98)` | `urls:showbox` |
+| `topmovies` | TopMovies | 1.20 | india | settings | `catalog(86)`, `episodes(97)`, `meta(123)`, `posts(93)`, `settings(19)`, `stream(610)` | `gdflix`, `hubcloud`, Cinemeta, IntroDB, `urls:Topmovies` |
+| `torrentio` | Torrentio | 1.22 | global | settings | `catalog(2)`, `meta(148)`, `posts(2)`, `settings(83)`, `stream(338)` | Re-exports `../autoEmbed/catalog` & `../autoEmbed/posts`; parses language flags/codes, Cinemeta, IntroDB |
+| `uhd` | UHDMovies | 2.4 | global | — | `catalog(38)`, `meta(183)`, `posts(107)`, `stream(454)` | `gdflix`, `hubcloud`, `formatSeasonLinks`, `urls:UhdMovies` |
+| `cinewave` | VMovies | 2.54 | global | settings | `catalog(102)`, `cinemeta(7)`, `episodes(114)`, `meta(363)`, `posts(178)`, `settings(43)`, `stream(326)` | `hubcloud`, `cinewavedrive`, Cinemeta, IntroDB, `urls:CineWave`; also supplies `episodes`/`stream` to `gokuHD` |
+| `youtube` | YouTube | 1.4 | global | settings | `catalog(21)`, `meta(227)`, `posts(147)`, `settings(25)`, `stream(288)` | Standalone YouTube scraper (trending/music/gaming/etc.) with download mode support |
+| `zeefliz` | Zeefliz | 1.42 | global | settings | `catalog(10)`, `episodes(104)`, `meta(242)`, `posts(140)`, `request(68)`, `settings(43)`, `stream(151)` | `gdflix`, `hubcloud`, `zcloud`, WAF-aware `request.ts`, Cinemeta, IntroDB, `urls:zeefliz` |
+
+### B. Main Manifest — Disabled Providers (29)
+
+| ID | Display Name | Ver | Type | Flags | Files (line counts) | Extractors / Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| `Joya9tv` | Joya9tv | 1.20 | india | settings | `catalog(11)`, `episodes(76)`, `meta(160)`, `posts(156)`, `settings(35)`, `stream(204)` | `gdflix`, `hubcloud`, `urls:joya9tv` |
+| `a111477` | A.111477 | 1.8 | english | — | `catalog(21)`, `episodes(70)`, `meta(102)`, `posts(42)`, `stream(39)` | `formatSeasonLinks` |
+| `animetsu` | Animetsu | 1.11 | english | — | `catalog(21)`, `meta(151)`, `posts(136)`, `stream(186)` | Anime scraper |
+| `cinefreak` | CineFreak | 1.100 | global | settings | `catalog(20)`, `meta(357)`, `posts(108)`, `settings(41)`, `stream(309)` | `hubcloud`, `zcloud`, Cinemeta, IntroDB |
+| `cinemaLuxe` | CinemaLuxe | 1.21 | global | settings | `catalog(21)`, `episodes(80)`, `meta(102)`, `posts(84)`, `settings(35)`, `stream(101)` | `gdflix`, `hubcloud`, `urls:cinemaLuxe` |
+| `dooflix` | Dooflix | 1.5 | india | — | `catalog(13)`, `meta(84)`, `posts(175)`, `stream(46)` | `urls:dooflix` |
+| `durbinLive` | DurbinLive | 1.4 | global | hdr | `api(59)`, `catalog(8)`, `meta(27)`, `posts(36)`, `stream(123)` | Live TV site client (`api.ts`), fallback to `https://durbinlive.live` |
+| `everything` | Everything | 1.7 | global | — | `catalog(21)`, `meta(136)`, `posts(138)`, `stream(514)` | Cinemeta, IntroDB |
+| `filmyfly` | FilmyFly | 1.10 | global | — | `catalog(17)`, `episodes(39)`, `meta(54)`, `posts(89)`, `stream(58)` | `gdflix`, `urls:filmyfly` |
+| `flixhq` | FlixHQ | 1.1 | english | — | `catalog(17)`, `meta(63)`, `posts(71)`, `stream(60)` | `urls:consumet` |
+| `guardahd` | GuardaHD | 2.0 | italy | — | `catalog(13)`, `meta(79)`, `posts(92)`, `stream(148)` | `supeVideo`, Cinemeta |
+| `hiAnime` | HiAnime | 1.3 | english | — | `catalog(21)`, `meta(98)`, `posts(71)`, `stream(58)` | `urls:consumet` |
+| `katMovieFix` | KatMovieFix | 1.18 | global | settings | `catalog(10)`, `episodes(52)`, `meta(137)`, `posts(147)`, `settings(35)`, `stream(68)` | `hubcloud`, `urls:katmoviefix` |
+| `kmMovies` | KmMovies | 2.36 | global | settings | `catalog(5)`, `episodes(92)`, `meta(278)`, `posts(173)`, `settings(43)`, `stream(586)` | `gofile`, `hubcloud`, Cinemeta, IntroDB, `urls:kmmovies` |
+| `liveTgTv` | LiveTG TV | 1.6 | global | hdr | `README(22)`, `catalog(10)`, `images(7)`, `meta(11)`, `playlist(257)`, `posts(14)`, `stream(24)` | Public JSON API + M3U fallback (`livetgtv.lovable.app`), inline ClearKey DRM, 5-min metadata cache |
+| `mkvDrama` | MKVDrama | 1.74 | global | settings | `catalog(19)`, `episodes(33)`, `links(226)`, `loader(318)`, `meta(81)`, `posts(75)`, `request(117)`, `settings(35)`, `stream(114)` | `gdflix`, `gofile`, `hubcloud`, custom `loader.ts`/`links.ts`/`request.ts` |
+| `movieBox` | MovieBox App | 2.6 | global | — | `catalog(13)`, `episodes(47)`, `meta(67)`, `posts(107)`, `stream(28)` | Older app-API sibling of `movieBoxWeb` |
+| `moviesApi` | MoviesApi | 1.1 | english | — | `stream(100)` | Stream-only module (`urls:moviesapi`) |
+| `multi` | MultiMovies | 1.5 | global | — | `catalog(20)`, `episodes(100)`, `meta(198)`, `posts(268)`, `stream(453)` | `cineverse`, `iqst`, `vidbolt`, `urls:multi` |
+| `ogomovies` | Ogomovies | 1.1 | india | — | `catalog(10)`, `meta(227)`, `posts(121)`, `stream(96)` | Standalone scraper |
+| `primewire` | Primewire | 1.4 | english | — | `catalog(17)`, `meta(78)`, `posts(101)`, `stream(137)` | `urls:primewire` |
+| `protonMovies` | ProtonMovies | 1.7 | global | — | `catalog(21)`, `meta(113)`, `posts(109)`, `stream(203)` | `gofile`, `urls:protonMovies` |
+| `ridoMovies` | RidoMovies | 1.4 | english | — | `catalog(13)`, `meta(91)`, `posts(92)`, `stream(76)` | Cinemeta, `urls:ridomovies` |
+| `ringz` | Ringz | 1.2 | global | — | `catalog(17)`, `meta(81)`, `posts(202)`, `stream(18)` | Standalone scraper |
+| `skyMovieHD` | SkyMovieHD | 1.18 | global | settings | `catalog(10)`, `episodes(53)`, `meta(271)`, `posts(143)`, `settings(35)`, `stream(61)` | `hubcloud`, `urls:skymovieshd` |
+| `tokyoInsider` | TokyoInsider | 1.1 | english | — | `catalog(13)`, `meta(66)`, `posts(82)`, `stream(34)` | `urls:tokyoinsider` |
+| `uniquestream` | AnimeStream | 1.2 | english | — | `catalog(17)`, `episodes(47)`, `meta(66)`, `posts(71)`, `stream(88)` | Standalone scraper |
+| `vadapav` | VadaPav | 1.1 | global | — | `catalog(17)`, `episodes(39)`, `meta(77)`, `posts(91)`, `stream(22)` | `urls:vadapav` |
+| `world4u` | World4uFree | 1.8 | global | — | `catalog(28)`, `episodes(39)`, `meta(102)`, `posts(99)`, `stream(276)` | `urls:w4u` |
+
+### C. NSFW Manifest — Enabled Providers (`manifest-nsfw.json`, 3)
+
+| ID | Display Name | Ver | Type | Flags | Files (line counts) | Notes |
+| --- | --- | --- | --- | --- | --- | --- |
+| `missav` | MissAV | 1.4 | global | `adult: true` | `catalog(13)`, `meta(52)`, `posts(108)`, `request(228)`, `stream(108)` | Custom WAF/request helper (`request.ts`) |
+| `pornhub` | Pornhub | 1.0 | global | `adult: true` | `catalog(22)`, `meta(75)`, `posts(112)`, `request(39)`, `stream(108)` | Custom request helper (`request.ts`) |
+| `xhamster` | xHamster | 1.0 | global | `adult: true` | `catalog(22)`, `meta(78)`, `posts(115)`, `stream(57)` | Standalone scraper |
+
+---
+
+## 7. Test Suite & Harnesses (`tests/` — 38 files)
+
+### Test Runners & Context Harness
+| File | Lines | Role |
+| --- | ---: | --- |
+| `tests/test-providers.js` | 732 | Full end-to-end integration runner (`npm test -- [provider] [--first] [--download] [--index=N]`). Loads built `dist/` bundles, runs `catalog` → `getPosts` → `getMeta` → `getEpisodes` (if `episodesLink`) → `getStream`, validates shapes with `zod`, prints summary. |
+| `tests/test-provider.js` | 513 | Interactive single-function CLI tester (`npm run test:provider -- <provider> <fn> [--rebuild]`). Supports `getPosts`, `getSearchPosts`, `getMeta`, `getEpisodes`, `getStream` with strict `zod` validation (including `Post.preview` URL/header rules). |
+| `tests/provider-test-context.js` | 307 | Test-time `providerContext` mock: serves local `urls.json` when `getBaseUrl` fetches the raw GitHub URL, provides an in-memory `kvStore`, and implements `openWebView` via `playwright-core` launching local Edge/Chrome for interactive WAF challenge testing. |
+
+### Unit & Regression Tests (`node --test`, 35 files)
+| Test File | Lines | Scope |
+| --- | ---: | --- |
+| `provider-build-metadata.test.js` | 23 | Build metadata header stamping & manifest extraction |
+| `tracking.test.cjs` | 284 | Season/episode confident parsing (`providers/tracking.ts`) |
+| `season-format.test.cjs` | 30 | `formatSeasonLinks.ts` title normalization |
+| `netMirror-verify.test.cjs` | 1,188 | `netMirrorCommon.ts` verification, cookies, redirects, CF challenge *(part of `npm run test:unit`)* |
+| `extraflix.test.cjs` | 833 | ExtraFlix scraping & parsing *(part of `npm run test:unit`)* |
+| `internetArchive.test.cjs` | 354 | Internet Archive API & streaming *(part of `npm run test:unit`)* |
+| `internetArchive-links.test.cjs` | 40 | Internet Archive link formatting *(part of `npm run test:unit`)* |
+| `1flex.test.cjs` | 162 | 1Flex provider logic |
+| `aniDream.test.cjs` | 558 | AniDream RPC / Seroval / parsing |
+| `animesub-file-size.test.cjs` | 107 | AnimeSub+ file-size parsing |
+| `animesub-links.test.cjs` | 63 | AnimeSub+ link identity & formatting |
+| `animesub-season.test.cjs` | 98 | AnimeSub+ season parsing |
+| `castle-sandbox.test.cjs` | 76 | Castle TV sandbox compatibility |
+| `dramacool-sandbox.test.cjs` | 52 | DramaCool sandbox compatibility |
+| `durbinLive.test.cjs` | 130 | DurbinLive API & parsing |
+| `eonmovies.test.cjs` | 131 | EonMovies parsing/streams |
+| `hdhub4u-layout.test.cjs` | 56 | HdHub4u HTML layout parsing |
+| `hdhub4u-quality.test.cjs` | 32 | HdHub4u quality parsing |
+| `kartoons-auth.test.cjs` | 141 | Kartoons auth header logic |
+| `kartoons-sandbox.test.cjs` | 125 | Kartoons sandbox compatibility |
+| `kickAssAnime-search.test.cjs` | 184 | KickAssAnime search parsing |
+| `liveTgTv.test.cjs` | 156 | LiveTG TV API/M3U/DRM parsing |
+| `liveTv.test.cjs` | 196 | Live TV M3U/ClearKey/crypto |
+| `missav-request.test.cjs` | 149 | MissAV request handling |
+| `mod-waf.test.cjs` | 60 | MoviesMod WAF handling |
+| `moviebox-session.test.cjs` | 83 | MovieBox Web session handling |
+| `movies4u-layout.test.cjs` | 60 | Movies4U HTML layout parsing |
+| `multistream-extractors.test.cjs` | 184 | `autoEmbed` extractor suite |
+| `mxplayer.test.cjs` | 69 | MX Player page parsing |
+| `rareanimes.test.cjs` | 95 | Rareanimes parsing |
+| `cinewave-stream.test.cjs` | 144 | VMovies stream resolution |
+| `cinewavedrive-regression.test.cjs` | 99 | `cinewavedrive.ts` extractor regressions |
+| `zcloud-session.test.cjs` | 27 | `zcloud.ts` session handling |
+| `zcloud-waf.test.cjs` | 60 | `zcloud.ts` WAF handling |
+| `zeefliz-waf.test.cjs` | 49 | Zeefliz WAF handling |
+
+---
+
+## 8. Knowledge Graph Findings (`graphify-out/`)
+
+- **Size:** 2,883 nodes · 7,313 edges · 214 communities
+- **Import cycles:** None detected.
+- **Top 10 God Nodes (most connected abstractions):**
+  1. `ProviderContext` (332 edges)
+  2. `throwProviderError()` (259 edges)
+  3. `getBaseUrl()` (189 edges)
+  4. `Stream` (88 edges)
+  5. `Info` (77 edges)
+  6. `Post` (76 edges)
+  7. `EpisodeLink` (63 edges)
+  8. `Link` (62 edges)
+  9. `asmFunc()` (61 edges — inside `providers/1flex/makimaJs.ts`)
+  10. `toValidSeason()` (58 edges)
+- **Graph Health Diagnostic:** 10 dangling-endpoint edges, 15 self-loop edges, 109 collapsed same-endpoint edges (AST emits both `contains` and `calls` for nested/recursive functions in JS/TS).
+
+### Notable Repo Observations / Minor Issues Spotted
+1. **`dev-server.js` line 142:** `getBuildTime()` references `this.rootDir`, which is undefined (constructor sets `this.currentDir`).
+2. **`anikoto` manifest parity:** `providers/anikoto/settings.ts` exists on disk, but `manifest.json` omits `"hasSettings": true` for `anikoto`.
+3. **Unused extractors:** `providers/extractors/buzzheavier.ts` and `providers/extractors/transferit.ts` are not imported by any provider.
+4. **`providers/providerContext.ts` type drift:** Exports `Aes: null` and omits `openWebView`/`kvStore` required by `ProviderContext` in `providers/types.ts`.
+5. **`.gitignore`:** Neither `dist/` nor `graphify-out/` is listed in `.gitignore`.
+
+---
+
+## 9. Common Commands
+
+```powershell
+# Type-check all providers
+npx tsc --noEmit
+
+# Build production (minified + header-stamped) bundles into dist/
+npm run build
+
+# Build unminified bundles for local debugging
+npm run build:dev
+
+# Run local dev server + file watcher (port 3001)
+npm run auto
+
+# Run static bundle checks for one provider
+node .agents/skills/create-cinewave-provider/scripts/check-provider.cjs <providerId>
+
+# Run fixed unit test subset (rebuilds first)
+npm run test:unit
+
+# Run any individual unit test
+node --test tests/<file>.test.cjs
+
+# Run interactive single-function tester
+npm run test:provider -- <providerId> <getPosts|getSearchPosts|getMeta|getEpisodes|getStream> --rebuild
+
+# Run end-to-end integration test for one provider
+npm test -- <providerId> --first
+
+# Query the persistent knowledge graph
+graphify query "How does NetMirror handle Cloudflare challenges?"
+```
+
+---
+
+## 10. Project Status, Decisions & Change History (Protocol V2 Memory)
+
+- **Last Updated:** `2026-12-26T04:53:00+05:30`
+- **Operating Protocol:** Antigravity Intelligent Development Protocol V2 active (Graphify first → Gravitas reliability → task & acceptance criteria → 3 pre-implementation reviews → minimal change → test → 3 post-implementation reviews → targeted graph refresh → update `antigravity.md`).
+
+### Key Technical Decisions
+- **Full internal rename to CineWave** (`providers/cinewave/`, `assets/cinewave.png`, `// @cinewave-provider` / `// @cinewave-version`, internal `__cinewave*` caches/DOM/kvStore keys, `.agents/skills/create-cinewave-provider/`, `cinewavedrive.ts`, renamed tests).
+- **External URLs & third-party site matchers preserved** to prevent 404s and scraper breakage (`Zenda-Cross/vega-providers` CDN/raw URLs, `gitmcp.io/Zenda-Cross/vega-app`, `vega.8man.in`, `vega-app.in`, `vegamoviez.im`, `VegaMovies` CloudStream filter, `a:contains('Vega Drive'), a[href*='vegadrive']`, `"vegas"` server IDs).
+
+### Current Project Status & Verification
+- **Source & Docs:** Renamed and verified via static audit (0 unexpected internal `vega` hits), JSON parse checks (`manifest.json`, `manifest-nsfw.json`, `urls.json`, `package.json`, `.vscode/mcp.json`), and `createProviderHeader()` check (`// @cinewave-provider cinewave\n// @cinewave-version 2.54\n`).
+- **Graphify (`graphify-out/`):** Current (`2,883 nodes · 7,310 edges · 197 communities`, rebuilt after rename; no rebuild needed for doc-only updates).
+- **Build & Runtime Tests (`dist/`):** **Blocked locally** — `node_modules/` is not installed (`esbuild` missing), so `dist/` still contains pre-rename `dist/vega/` bundles and `// @vega-provider` headers.
+
+### Active / Pending Tasks
+- [ ] Run a full `npm.cmd run build` when ready to regenerate `dist/` for the remaining untouched providers (e.g., `dist/cinewave/` after the earlier rename), and run `npm.cmd run test:unit` (now discovers all 38 `.test.{cjs,js}` files).
+- [ ] Optional remaining roadmap items: refactor `>600`-line `stream.ts` files, replace direct `fetch()` across remaining 22 older providers, add timeouts across remaining 21+ enabled providers, write unit tests for remaining untested enabled providers, and add a PR CI workflow (`tsc` + `check-provider.cjs` + `#EXTM3U` probe).
+
+### Change History
+| Date | Task | Summary | Verification | Status |
+| --- | --- | --- | --- | --- |
+| 2026-12-26 | Initial Repo Map | Created `antigravity.md` and built `graphify-out/` knowledge graph (2,883 nodes, 7,313 edges, 214 communities). | Verified artifact sizes & `GRAPH_REPORT.md` | Completed |
+| 2026-12-26 | CineWave Rename | Renamed 6 paths + 50 files to `CineWave`/`cinewave` (incl. headers, manifest ID, extractor, tests); preserved external URLs & third-party selectors; restored `Vega Drive` selector in `providers/cinewave/stream.ts:181`; rebuilt graph (2,883 nodes, 7,310 edges, 197 communities). | JSON checks, header check, static audit, graph rebuild; `npm run build` blocked (no `node_modules/`) | Partially Completed (`dist/` rebuild pending) |
+| 2026-12-26 | Protocol V2 Adoption | Recorded Protocol V2 operating rules, status, pending tasks, key decisions, and change history in `antigravity.md`; corrected workspace path and graph edge/community counts. | Direct `edit_file` inspection (Level 1 doc update; no code changed) | Completed |
+| 2026-12-26 | Add & Test `hdplay4u` Provider | Created `providers/hdplay4u/{catalog,posts,meta,stream}.ts`, registered in `manifest.json` + `urls.json`, added `tests/hdplay4u.test.cjs`. Rebuilt `dist/hdplay4u/{catalog,posts,meta,stream}.js` only. `stream.ts` delegates to `../autoEmbed/stream` (no PoW/`DisableDevtool` bypass). | `node --test tests/hdplay4u.test.cjs` (3/3 pass); `check-provider.cjs hdplay4u` (pass, 4 modules); live `dist/hdplay4u` test: catalog 11+15, posts 30, search 6, movie meta (`Leave the World Behind` `tt12747748`) → 14 streams + `#EXTM3U` HTTP 200 verified, series meta (`Cobra Kai` `tt7221388`, 7 seasons) → 14 streams; brand-new regional movie `Vrushakarma` (`tt28666886`) returned 0 streams in `autoEmbed`. | Completed |
+| 2026-12-26 | Core Fixes, Helpers & Catalog Expansion | Fixed `dev-server.js:142`, `anikoto` `hasSettings: true`, `moduleVersionHeader: true` on all manifests, `.gitignore` (`graphify-out/`), `package.json` `test:unit` (all `.test.{cjs,js}`), `build-bundled.js` targeted provider filter, `providerContext.ts` stubs, `test-provider.js` Zod schemas. Added `providers/http.ts`, `providers/html.ts`, `tests/shared-helpers.test.cjs`, `tests/autoEmbed-posts.test.cjs`. Expanded catalogs/filters/posts for `autoEmbed` (+`torrentio`), `hdplay4u` (+Season 0 sorted last), and `netflixMirror`/`primeMirror`/`disneyMirror` (+`All Home Trays` in `netMirrorCommon.ts`). | Rebuilt 6 providers (32 modules, 7.53s); 6/6 `check-provider.cjs` pass; 27/27 targeted unit tests pass; live Cinemeta pagination (`skip=50` + `genre=Action`, 50/50/40 items) and `hdplay4u` `Cobra Kai` season order verified. | Completed |
+| 2026-12-26 | 10-Provider Catalog & Home-Feed Upgrade | Audited all 47 enabled providers. Upgraded `mxplayer` (8 rows + 5 genres, `pageSize=30`, timeout, `signal`, rich `Post` metadata), `1cinevood` (12 rows), `4khdhub` (12 rows + 8 genres, replaced raw `fetch()` + `encodeURIComponent`), `animesalt` (5 rows + 14 genres), `animeworld` (10 rows + 12 genres), `zeefliz` (4 rows + 5 HTTP-200-verified genres; pruned 6 404 categories), `movies4u` (10 rows + 10 genres), `kissKh` (6 rows + 4 genres; fixed pagination & duplicate `&type=0` bug overriding K-Drama/Anime/Hollywood), `moviezwap` (added 2026 Telugu/Tamil rows, replaced raw `fetch()`), and `drive` (replaced both raw `fetch()` calls with `providerContext.axios` + timeout). | Rebuilt 10 providers (55 modules, 12.96s) + `zeefliz` rebuild (1.90s); 10/10 `check-provider.cjs` pass; 19/19 unit tests (`mxplayer`, `movies4u-layout`, `zeefliz-waf`) pass; live posts verified on `mxplayer` (30/30/30), `kissKh` (KDrama!=Latest & P2!=P1), `4khdhub` (18), `animesalt` (82), `animeworld` (2), `movies4u` (18), `moviezwap` (21). Note: `1cinevood` returned 403 WAF challenge on live check (no bypass). | Completed |
+| 2026-12-26 | Full Build & GitHub Publish | Fixed duplicate `export const genres` in `providers/mxplayer/catalog.ts`; ran full production build (`375` modules, `76` providers, `45.30s`); created public repo `https://github.com/DarkLord8750/cinewave-providers` and pushing initial commit. | `npm.cmd run build` exit 0 (`3661.6kb`) | In Progress |

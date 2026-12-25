@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create a CineWave Provider"
+  short_description: "Build and test a CineWave provider from a site or API"
+  default_prompt: "Use $create-cinewave-provider to build and verify a CineWave provider for the site or API I specify."
