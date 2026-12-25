@@ -16,7 +16,7 @@ import {
 } from "./m3u";
 
 export const FALLBACK_LOGO =
-  "https://cdn.jsdelivr.net/gh/Zenda-Cross/vega-providers@main/assets/liveTv.png";
+  "https://cdn.jsdelivr.net/gh/DarkLord8750/cinewave-providers@main/assets/liveTv.png";
 
 const DEFAULT_UA =
   "Mozilla/5.0 (Windows NT 10.0; rv:78.0) Gecko/20100101 Firefox/78.0";

@@ -5,7 +5,7 @@ My personal providers for the CineWave app
 </a>
 
 ***
-<a href="https://vega.8man.in/add-source?url=https%3A%2F%2Fcdn.jsdelivr.net%2Fgh%2FZenda-Cross%2Fvega-providers%40main%2Fmanifest-nsfw.json&name=Zenda-Cross%20(NSFW)">
+<a href="https://vega.8man.in/add-source?url=https%3A%2F%2Fcdn.jsdelivr.net%2Fgh%2FDarkLord8750%2Fcinewave-providers%40main%2Fmanifest-nsfw.json&name=Zenda-Cross%20(NSFW)">
   <img width="341" height="56 alt="Click to add NSFW Providers" src="https://github.com/user-attachments/assets/8c2182cd-5e81-4f49-aeea-ab6bd7af95fd" />
 </a>
 
