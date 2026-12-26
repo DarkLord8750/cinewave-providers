@@ -13,26 +13,64 @@ const defaultHeaders = {
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
 };
 
+let cachedUserId = "";
+let cachedUserIdAt = 0;
+let inFlightUserId: Promise<string> | null = null;
+const USER_ID_TTL_MS = 10 * 60 * 1000;
+
 async function getUserID(axios: any, signal?: AbortSignal): Promise<string> {
-  try {
-    const res = await axios.get(MAIN_URL, {
-      headers: defaultHeaders,
-      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
-      signal,
-    });
-    const cookies = res.headers?.["set-cookie"];
-    if (cookies) {
-      for (const c of Array.isArray(cookies) ? cookies : [cookies]) {
-        if (String(c).includes("UserID=")) {
-          const match = String(c).match(/UserID=([^;]+)/);
-          return match ? match[1] : "";
+  if (cachedUserId && Date.now() - cachedUserIdAt < USER_ID_TTL_MS) {
+    return cachedUserId;
+  }
+  if (inFlightUserId) {
+    return inFlightUserId;
+  }
+  inFlightUserId = (async () => {
+    try {
+      const res = await axios.get(MAIN_URL, {
+        headers: defaultHeaders,
+        timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+        signal,
+      });
+      const cookies = res.headers?.["set-cookie"];
+      if (cookies) {
+        for (const c of Array.isArray(cookies) ? cookies : [cookies]) {
+          if (String(c).includes("UserID=")) {
+            const match = String(c).match(/UserID=([^;]+)/);
+            if (match?.[1]) {
+              cachedUserId = match[1];
+              cachedUserIdAt = Date.now();
+              return cachedUserId;
+            }
+          }
         }
       }
+      return cachedUserId;
+    } catch {
+      return cachedUserId;
+    } finally {
+      inFlightUserId = null;
     }
-    return "";
-  } catch {
-    return "";
+  })();
+  return inFlightUserId;
+}
+
+function normalizeMxFilter(filter?: string): string {
+  const raw = (filter || "browseLangFilterIds=hi&type=1").trim();
+  if (raw.includes("filterId=")) return raw;
+  const params = raw.split("&").filter(Boolean);
+  const filterParts: string[] = [];
+  const otherParts: string[] = [];
+  for (const part of params) {
+    if (/^(?:browseLangFilterIds|genreFilterIds)=/.test(part)) {
+      filterParts.push(part);
+    } else {
+      otherParts.push(part);
+    }
   }
+  if (filterParts.length === 0) return raw;
+  const encodedFilterId = `filterId=${encodeURIComponent(filterParts.join("&"))}`;
+  return [encodedFilterId, ...otherParts].join("&");
 }
 
 const getEndParam = (userId: string) =>
@@ -52,7 +90,7 @@ export async function getPosts({
   const { axios } = providerContext;
   const userId = await getUserID(axios, signal);
   const endParam = getEndParam(userId);
-  const queryParams = filter || "browseLangFilterIds=hi&type=1";
+  const queryParams = normalizeMxFilter(filter);
   const url = `${API_URL}/detail/browseItem?pageNum=${page}&pageSize=30&isCustomized=true&${queryParams}${endParam}`;
 
   try {

@@ -1022,41 +1022,41 @@ test("NetMirror title and episode errors never become playable placeholders", as
   let reply;
   const providerContext = {
     kvStore: createKvStore({
-      netmirror_base_url: {baseUrl: "https://provider.example", ts: Date.now()},
+      netmirror_base_url: { baseUrl: "https://provider.example", ts: Date.now() },
       t_hash_t: VALID_TOKEN,
     }),
-    axios: {get: async () => ({headers: {}, ...reply})},
+    axios: { get: async () => ({ headers: {}, ...reply }) },
   };
   const link = "83075035||Prahaar%20-%20The%20Nikam%20Story";
-  const details = () => nm.netMirrorGetMeta({link, prefix: "", providerContext});
+  const details = () => nm.netMirrorGetMeta({ link, prefix: "", providerContext });
   const episodes = () => nm.netMirrorGetEpisodes({
     seasonId: "123|83075035||Prahaar|1", prefix: "", providerContext,
     signal: new AbortController().signal,
   });
-  reply = {status: 502, data: "Unavailable"};
+  reply = { status: 502, data: "Unavailable" };
   await assert.rejects(details(), /HTTP 502/);
   await assert.rejects(episodes(), /HTTP 502/);
-  reply = {status: 200, data: {}};
+  reply = { status: 200, data: {} };
   await assert.rejects(details(), /empty title details/);
   await assert.rejects(episodes(), /invalid episodes/);
-  reply = {status: 200, data: {data: {title: "Prahaar", season: [{s: 1, id: "123"}]}}};
+  reply = { status: 200, data: { data: { title: "Prahaar", season: [{ s: 1, id: "123" }] } } };
   const info = await details();
   assert.equal(info.type, "series");
   assert.equal(info.linkList[0].episodesLink, "123|83075035||Prahaar|1");
-  reply = {status: 200, data: {episodes: []}};
+  reply = { status: 200, data: { episodes: [] } };
   assert.equal((await episodes()).length, 0);
-  reply = {status: 200, data: {data: {episodes: [{id: "456", ep: 1}]}}};
+  reply = { status: 200, data: { data: { episodes: [{ id: "456", ep: 1 }] } } };
   assert.equal((await episodes())[0].link, "456||Prahaar|1|1");
-  reply = {status: 200, data: {title: "Film"}};
+  reply = { status: 200, data: { title: "Film" } };
   assert.equal((await details()).type, "movie");
 });
 
 test("NetMirror Invalid User clears stale token, re-verifies once, and reports session expiry if still invalid", async () => {
   const nm = loadNetMirror();
   const kvStore = createKvStore({
-    netmirror_base_url: {baseUrl: "https://provider.example", ts: Date.now()},
+    netmirror_base_url: { baseUrl: "https://provider.example", ts: Date.now() },
     t_hash_t: "stale-token",
-    t_hash_t_data: {token: "stale-token", ts: Date.now()},
+    t_hash_t_data: { token: "stale-token", ts: Date.now() },
   });
   let postCalls = 0;
   let verifyCalls = 0;
@@ -1068,19 +1068,19 @@ test("NetMirror Invalid User clears stale token, re-verifies once, and reports s
           return {
             status: 200,
             headers: {},
-            data: buildGateHtml({scriptBody: LIVE_GATE_SCRIPT}),
+            data: buildGateHtml({ scriptBody: LIVE_GATE_SCRIPT }),
           };
         }
         if (url.startsWith("https://userver.")) {
-          return {status: 302, headers: {}, data: ""};
+          return { status: 302, headers: {}, data: "" };
         }
         if (url.includes("/mobile/post.php")) {
           postCalls += 1;
           if (postCalls === 1) {
-            return {status: 200, headers: {}, data: {status: "n", error: "Invalid User"}};
+            return { status: 200, headers: {}, data: { status: "n", error: "Invalid User" } };
           }
           assert.match(config.headers?.Cookie || "", new RegExp(`t_hash_t=${VALID_TOKEN}`));
-          return {status: 200, headers: {}, data: {title: "Recovered"}};
+          return { status: 200, headers: {}, data: { title: "Recovered" } };
         }
         throw new Error(`Unexpected GET ${url}`);
       },
@@ -1089,8 +1089,8 @@ test("NetMirror Invalid User clears stale token, re-verifies once, and reports s
           verifyCalls += 1;
           return {
             status: 200,
-            headers: {"set-cookie": [`t_hash_t=${VALID_TOKEN}; path=/`]},
-            data: {statusup: "All Done"},
+            headers: { "set-cookie": [`t_hash_t=${VALID_TOKEN}; path=/`] },
+            data: { statusup: "All Done" },
           };
         }
         throw new Error(`Unexpected POST ${url}`);
@@ -1098,28 +1098,28 @@ test("NetMirror Invalid User clears stale token, re-verifies once, and reports s
     },
   };
 
-  const info = await nm.netMirrorGetMeta({link: "123||Recovered", prefix: "", providerContext: ctx});
+  const info = await nm.netMirrorGetMeta({ link: "123||Recovered", prefix: "", providerContext: ctx });
   assert.equal(info.title, "Recovered");
   assert.equal(postCalls, 2);
   assert.equal(verifyCalls, 1);
 
   const failCtx = {
     kvStore: createKvStore({
-      netmirror_base_url: {baseUrl: "https://provider.example", ts: Date.now()},
+      netmirror_base_url: { baseUrl: "https://provider.example", ts: Date.now() },
       t_hash_t: "stale-token",
-      t_hash_t_data: {token: "stale-token", ts: Date.now()},
+      t_hash_t_data: { token: "stale-token", ts: Date.now() },
     }),
     axios: {
       get: async (url) => {
         if (url.includes("/mobile/home?app=1")) {
-          return {status: 200, headers: {}, data: "<html>no addhash</html>"};
+          return { status: 200, headers: {}, data: "<html>no addhash</html>" };
         }
-        return {status: 200, headers: {}, data: {status: "n", error: "Invalid User"}};
+        return { status: 200, headers: {}, data: { status: "n", error: "Invalid User" } };
       },
     },
   };
   await assert.rejects(
-    nm.netMirrorGetMeta({link: "123||Blocked", prefix: "", providerContext: failCtx}),
+    nm.netMirrorGetMeta({ link: "123||Blocked", prefix: "", providerContext: failCtx }),
     /NetMirror session is invalid or expired/,
   );
   assert.equal(failCtx.kvStore.store.get("t_hash_t"), undefined);
@@ -1130,16 +1130,16 @@ test("NetMirror classifies movies with null/placeholder episodes or type=m as di
   let reply;
   const ctx = {
     kvStore: createKvStore({
-      netmirror_base_url: {baseUrl: "https://provider.example", ts: Date.now()},
+      netmirror_base_url: { baseUrl: "https://provider.example", ts: Date.now() },
       t_hash_t: VALID_TOKEN,
     }),
-    axios: {get: async () => ({status: 200, headers: {}, data: reply})},
+    axios: { get: async () => ({ status: 200, headers: {}, data: reply }) },
   };
   const details = (id = "9001") =>
-    nm.netMirrorGetMeta({link: `${id}||Sample%20Film`, prefix: "", providerContext: ctx});
+    nm.netMirrorGetMeta({ link: `${id}||Sample%20Film`, prefix: "", providerContext: ctx });
 
   // Classic NetMirror movie payload: episodes: [null]
-  reply = {title: "Sample Film", episodes: [null]};
+  reply = { title: "Sample Film", episodes: [null] };
   let info = await details();
   assert.equal(info.type, "movie");
   assert.equal(info.linkList[0].episodesLink, undefined);
@@ -1147,35 +1147,35 @@ test("NetMirror classifies movies with null/placeholder episodes or type=m as di
   assert.equal(info.linkList[0].directLinks[0].link, "9001||Sample%20Film");
 
   // Empty placeholder objects in episodes
-  reply = {title: "Sample Film", episodes: [{}]};
+  reply = { title: "Sample Film", episodes: [{}] };
   info = await details();
   assert.equal(info.type, "movie");
   assert.equal(info.linkList[0].directLinks[0].type, "movie");
 
   // Explicit movie type overrides non-empty episodes array
-  reply = {title: "Sample Film", type: "m", episodes: [{id: "9002", ep: "E1"}]};
+  reply = { title: "Sample Film", type: "m", episodes: [{ id: "9002", ep: "E1" }] };
   info = await details();
   assert.equal(info.type, "movie");
   assert.equal(info.linkList[0].directLinks[0].type, "movie");
 
   // Single self-referencing episode without ep number is a movie placeholder
-  reply = {title: "Sample Film", episodes: [{id: "9001"}]};
+  reply = { title: "Sample Film", episodes: [{ id: "9001" }] };
   info = await details("9001");
   assert.equal(info.type, "movie");
   assert.equal(info.linkList[0].directLinks[0].type, "movie");
 
   // Real single-season series with valid episode objects stays a series
-  reply = {title: "Mini Series", episodes: [{id: "9100", ep: "E1"}]};
+  reply = { title: "Mini Series", episodes: [{ id: "9100", ep: "E1" }] };
   info = await details("9099");
   assert.equal(info.type, "series");
   assert.equal(info.linkList[0].episodesLink, "9099|9099||Mini%20Series|1");
 
   // Null-only episodes without title/desc still rejects as empty title details
-  reply = {episodes: [null]};
+  reply = { episodes: [null] };
   await assert.rejects(details(), /empty title details/);
 
   // getEpisodes skips null entries cleanly
-  reply = {episodes: [null, {id: "9101", ep: "E1", t: "Pilot"}]};
+  reply = { episodes: [null, { id: "9101", ep: "E1", t: "Pilot" }] };
   const eps = await nm.netMirrorGetEpisodes({
     seasonId: "9099|9099||Mini%20Series|1",
     prefix: "",

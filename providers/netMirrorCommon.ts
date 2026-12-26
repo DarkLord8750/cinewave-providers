@@ -1118,16 +1118,31 @@ export const unlockNetMirrorMobileSession = async (
 };
 
 const unlockPromises = new Map<string, Promise<string | undefined>>();
+const failedUnlockUntil = new Map<string, number>();
+const FAILED_UNLOCK_COOLDOWN_MS = 60 * 1000;
 
 const unlockSharedSession = (
   providerContext: ProviderContext,
   baseUrl: string
 ): Promise<string | undefined> => {
+  const cooldownUntil = failedUnlockUntil.get(baseUrl) || 0;
+  if (Date.now() < cooldownUntil) {
+    return Promise.resolve(undefined);
+  }
   let promise = unlockPromises.get(baseUrl);
   if (!promise) {
-    promise = unlockNetMirrorMobileSession(providerContext, baseUrl).finally(() => {
-      unlockPromises.delete(baseUrl);
-    });
+    promise = unlockNetMirrorMobileSession(providerContext, baseUrl)
+      .then((token) => {
+        if (!token) {
+          failedUnlockUntil.set(baseUrl, Date.now() + FAILED_UNLOCK_COOLDOWN_MS);
+        } else {
+          failedUnlockUntil.delete(baseUrl);
+        }
+        return token;
+      })
+      .finally(() => {
+        unlockPromises.delete(baseUrl);
+      });
     unlockPromises.set(baseUrl, promise);
   }
   return promise;
@@ -1424,6 +1439,15 @@ export const getCachedHomeTrays = async (
     return cached.trays;
   }
 
+  // Avoid repeatedly stalling on home + userver during the failed-unlock cooldown.
+  const preCookies = await getNetMirrorCookie(providerContext, prefix, false);
+  if (
+    !preCookies.includes("t_hash_t=") &&
+    Date.now() < (failedUnlockUntil.get(baseUrl) || 0)
+  ) {
+    return cached ? cached.trays : [];
+  }
+
   const existingRequest = inFlightHomeTrays.get(cacheKey);
   if (existingRequest) {
     return existingRequest;
@@ -1508,7 +1532,7 @@ export const getCachedHomeTrays = async (
         }
       }
 
-      if (prefix === "hs") {
+      if (prefix === "hs" && (trays.length > 0 || cookies.includes("t_hash_t="))) {
         try {
           const hsCookies = cookies
             .replace("ott=dp", "ott=hs")

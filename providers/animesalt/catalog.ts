@@ -1,8 +1,12 @@
 export const catalog = [
   { title: "Trending", filter: "browse/trending" },
-  { title: "Latest Episodes", filter: "browse/latest-episodes" },
+  { title: "Popular", filter: "browse/popular" },
+  { title: "Top Rated", filter: "browse/top-rated" },
   { title: "Series", filter: "browse/tv" },
   { title: "Movies", filter: "browse/movies" },
+  { title: "Ongoing", filter: "browse/ongoing" },
+  { title: "Seasonal", filter: "browse/seasonal" },
+  { title: "Completed", filter: "browse/completed" },
   { title: "Upcoming", filter: "browse/upcoming" },
 ];
 

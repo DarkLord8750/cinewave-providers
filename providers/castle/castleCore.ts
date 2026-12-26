@@ -342,10 +342,32 @@ export function pickRows(env: any): any[] {
 /* ================================================================== */
 /* API wrappers                                                       */
 /* ================================================================== */
+const homeCache = new Map<number, { data: any; ts: number }>();
+const homeInFlight = new Map<number, Promise<any>>();
+const HOME_CACHE_TTL_MS = 2 * 60 * 1000;
+
 export async function apiHome(page: number, ctx: ProviderContext, signal?: AbortSignal) {
+  const cached = homeCache.get(page);
+  if (cached && Date.now() - cached.ts < HOME_CACHE_TTL_MS) {
+    return cached.data;
+  }
+  const existing = homeInFlight.get(page);
+  if (existing) return existing;
+
   const base = await getApiBase();
   const url = `${base}/film-api/v0.1/category/home?channel=${CHANNEL}&clientType=${CLIENT_TYPE}&clientType=${CLIENT_TYPE}&lang=${LANG}&locationId=${LOCATION_ID}&mode=${MODE}&packageName=${PACKAGE}&page=${page}&size=30`;
-  return fetchDecrypted(url, ctx, signal);
+  const req = fetchDecrypted(url, ctx, signal)
+    .then((data) => {
+      if (data && pickRows(data).length > 0) {
+        homeCache.set(page, { data, ts: Date.now() });
+      }
+      return data;
+    })
+    .finally(() => {
+      homeInFlight.delete(page);
+    });
+  homeInFlight.set(page, req);
+  return req;
 }
 
 export async function apiSearch(query: string, page: number, ctx: ProviderContext, signal?: AbortSignal) {

@@ -1,5 +1,6 @@
 import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { throwProviderError } from "../providerErrors";
 
 const headers = {
@@ -39,11 +40,9 @@ export const getPosts = async ({
   const { axios, cheerio } = providerContext;
   const baseUrl = await getBaseUrl("CineWave");
 
-  console.log("cinewaveGetPosts baseUrl:", providerValue, baseUrl);
   const url = filter
     ? `${baseUrl}/${filter}/page/${page}/`
     : `${baseUrl}/page/${page}/`;
-  console.log("cinewaveGetPosts url:", url);
   return posts(baseUrl, url, signal, headers, axios, cheerio);
 };
 
@@ -63,9 +62,7 @@ export const getSearchPosts = async ({
   const { axios, cheerio } = providerContext;
   const baseUrl = await getBaseUrl("CineWave");
 
-  console.log("cinewaveGetPosts baseUrl:", providerValue, baseUrl);
   const url = `${baseUrl}/search.php?q=${searchQuery}&page=${page}`;
-  console.log("cinewaveGetPosts url:", url);
 
   try {
     const response = await axios.get(url, {
@@ -73,6 +70,7 @@ export const getSearchPosts = async ({
         ...headers,
         Referer: baseUrl,
       },
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
 
@@ -109,19 +107,15 @@ async function posts(
   cheerio: ProviderContext["cheerio"],
 ): Promise<Post[]> {
   try {
-    const urlRes = await fetch(url, {
+    const urlRes = await axios.get(url, {
       headers: {
         ...headers,
         Referer: baseUrl,
       },
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
-    if (!urlRes.ok) {
-      throw new Error(
-        `HTTP ${urlRes.status} ${urlRes.statusText} | URL ${url}`,
-      );
-    }
-    const $ = cheerio.load(await urlRes.text());
+    const $ = cheerio.load(typeof urlRes.data === "string" ? urlRes.data : String(urlRes.data || ""));
     const posts: Post[] = [];
     $(".blog-items,.post-list,#archive-container,.movies-grid")
       ?.children("article,.entry-list-item,a")
@@ -165,7 +159,6 @@ async function posts(
         if (post.image.startsWith("//")) {
           post.image = "https:" + post.image;
         }
-        console.log("cinewaveGetPosts post:", post);
         posts.push(post);
       });
 

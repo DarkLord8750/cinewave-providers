@@ -4,7 +4,7 @@ export const catalog: Catalog[] = [
   { title: "Popular Classic Films", filter: "collection:feature_films" },
   { title: "Silent Films", filter: "collection:silent_films" },
   { title: "Sci-Fi & Horror", filter: "collection:SciFi_Horror" },
-  { title: "Film Noir", filter: "collection:film_noir" },
+  { title: "Film Noir", filter: "collection:Film_Noir" },
   { title: "Classic TV", filter: "collection:classic_tv" },
   { title: "Cartoons & Animation", filter: "collection:animationandcartoons" },
   { title: "Short Films", filter: "collection:short_films" },

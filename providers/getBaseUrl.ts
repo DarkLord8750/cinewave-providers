@@ -1,6 +1,9 @@
 const urlsEndpoint =
   "https://raw.githubusercontent.com/DarkLord8750/cinewave-providers/refs/heads/main/urls.json";
+const urlsFallbackEndpoint =
+  "https://cdn.jsdelivr.net/gh/DarkLord8750/cinewave-providers@main/urls.json";
 const cacheTtl = 60 * 60 * 1000;
+const fetchTimeoutMs = 4500;
 
 type ProviderUrls = Record<string, { url: string }>;
 
@@ -26,35 +29,44 @@ function getCache(): BaseUrlCache {
   return state.__cinewaveProviderBaseUrlCache__;
 }
 
-async function fetchProviderUrls(): Promise<ProviderUrls> {
-  const cache = getCache();
-
-  if (cache.data && Date.now() < cache.expiresAt) {
-    return cache.data;
+async function fetchJsonWithTimeout(url: string): Promise<ProviderUrls> {
+  const controller =
+    typeof AbortController !== "undefined" ? new AbortController() : undefined;
+  const timer = controller
+    ? setTimeout(() => controller.abort(), fetchTimeoutMs)
+    : undefined;
+  try {
+    const response = await fetch(url, controller ? { signal: controller.signal } : undefined);
+    if (!response.ok) {
+      throw new Error(`URL configuration request failed: ${response.status}`);
+    }
+    return (await response.json()) as ProviderUrls;
+  } finally {
+    if (timer) clearTimeout(timer);
   }
+}
 
+function startRefresh(cache: BaseUrlCache): Promise<ProviderUrls> {
   if (cache.request) {
     return cache.request;
   }
 
-  const request = fetch(urlsEndpoint)
-    .then(async (response) => {
-      if (!response.ok) {
-        throw new Error(`URL configuration request failed: ${response.status}`);
-      }
-
-      const data = (await response.json()) as ProviderUrls;
-      console.log("Fetched provider URL configuration");
+  const request = (async () => {
+    try {
+      return await fetchJsonWithTimeout(urlsEndpoint);
+    } catch {
+      return await fetchJsonWithTimeout(urlsFallbackEndpoint);
+    }
+  })()
+    .then((data) => {
       cache.data = data;
       cache.expiresAt = Date.now() + cacheTtl;
       return data;
     })
     .catch((error) => {
       if (cache.data) {
-        console.warn("Using stale provider URL configuration", error);
         return cache.data;
       }
-
       throw error;
     })
     .finally(() => {
@@ -68,6 +80,20 @@ async function fetchProviderUrls(): Promise<ProviderUrls> {
     writable: true,
   });
   return request;
+}
+
+async function fetchProviderUrls(): Promise<ProviderUrls> {
+  const cache = getCache();
+
+  if (cache.data) {
+    // Stale-while-revalidate: return cached URLs immediately and refresh in background.
+    if (Date.now() >= cache.expiresAt) {
+      startRefresh(cache).catch(() => {});
+    }
+    return cache.data;
+  }
+
+  return startRefresh(cache);
 }
 
 export const getBaseUrl = async (providerValue: string) => {

@@ -1,5 +1,6 @@
 import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { throwProviderError } from "../providerErrors";
 
 const hdbHeaders = {
@@ -53,20 +54,16 @@ export const getSearchPosts = async function ({
       analytics_tag: today,
     });
     const searchUrl = `https://search.pingora.fyi/collections/post/documents/search?${params.toString()}`;
-    const res = await fetch(searchUrl, {
+    const res = await providerContext.axios.get(searchUrl, {
       headers: {
         ...hdbHeaders,
         Referer: baseUrl + "/",
         Accept: "application/json, text/plain, */*",
       },
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
-    if (!res.ok) {
-      throw new Error(
-        `HTTP ${res.status} ${res.statusText} | URL ${searchUrl}`,
-      );
-    }
-    const json: any = await res.json();
+    const json: any = typeof res.data === "string" ? JSON.parse(res.data) : res.data;
     const hits: any[] = Array.isArray(json?.hits) ? json.hits : [];
     const catalog: Post[] = [];
     for (const hit of hits) {
@@ -98,16 +95,14 @@ async function posts({
   signal: AbortSignal;
   providerContext: ProviderContext;
 }): Promise<Post[]> {
-  const { cheerio } = providerContext;
+  const { axios, cheerio } = providerContext;
   try {
-    const res = await fetch(url, {
+    const res = await axios.get(url, {
       headers: hdbHeaders,
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status} ${res.statusText} | URL ${url}`);
-    }
-    const data = await res.text();
+    const data = typeof res.data === "string" ? res.data : String(res.data || "");
     const $ = cheerio.load(data);
     const catalog: Post[] = [];
     $(".recent-movies")
