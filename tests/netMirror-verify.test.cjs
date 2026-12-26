@@ -1185,3 +1185,48 @@ test("NetMirror classifies movies with null/placeholder episodes or type=m as di
   assert.equal(eps.length, 1);
   assert.equal(eps[0].link, "9101||Mini%20Series|1|1");
 });
+
+test("Top 10 cards inherit titles from sibling trays and fall back to post.php data.title/t", async () => {
+  const cheerio = require("cheerio");
+  const nm = loadNetMirror();
+  const postCalls = [];
+  const homeHtml = `
+    <div id="top10">
+      <span>Top 10 Movies in Netflix Today</span>
+      <div class="top10-post"><a data-post="8989667"><img src="https://imgcdn.kim/poster/v/8989667.jpg"></a></div>
+      <div class="top10-post"><a data-post="8989668"><img src="https://imgcdn.kim/poster/v/8989668.jpg"></a></div>
+    </div>
+    <div class="tray-container">
+      <h2>Only on Netflix</h2>
+      <article><a data-post="8989667"><img src="https://imgcdn.kim/poster/v/8989667.jpg" alt="Seeded Movie"></a></article>
+    </div>
+  `;
+  const ctx = {
+    cheerio,
+    kvStore: createKvStore({
+      netmirror_base_url: { baseUrl: "https://net89.cc", ts: Date.now() },
+      t_hash_t_data: { token: "valid_tok", ts: Date.now() },
+    }),
+    axios: {
+      get: async (url) => {
+        if (url.includes("/mobile/home")) return { status: 200, data: homeHtml };
+        if (url.includes("/mobile/post.php")) {
+          postCalls.push(url);
+          return { status: 200, data: { data: { title: "Fetched Movie" } } };
+        }
+        return { status: 404, data: "" };
+      },
+    },
+  };
+  const posts = await nm.netMirrorGetPosts({
+    filter: "Top Movies",
+    page: 1,
+    prefix: "",
+    providerContext: ctx,
+  });
+  assert.equal(posts.length, 2);
+  assert.equal(posts[0].title, "Seeded Movie");
+  assert.equal(posts[1].title, "Fetched Movie");
+  assert.equal(postCalls.length, 1);
+  assert.ok(postCalls[0].includes("id=8989668"));
+});

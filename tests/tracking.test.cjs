@@ -209,12 +209,15 @@ test("aniDream only sets seasonNumber when confident via regex and skips fractio
             }),
           };
         }
-        if (url.includes("33c4f1e3")) {
+        if (url.includes("64137805")) {
           return {
-            data: encode([
-              { number: 1, title: { english: "Start" }, has_dub: true },
-              { number: 12.5, title: { english: "Recap" }, has_dub: false },
-            ]),
+            data: encode({
+              rows: [
+                { number: 1, title: { english: "Start" }, has_dub: true },
+                { number: 12.5, title: { english: "Recap" }, has_dub: false },
+              ],
+              total: 2,
+            }),
           };
         }
         if (url.includes("93a33c99")) return { data: encode(null) };

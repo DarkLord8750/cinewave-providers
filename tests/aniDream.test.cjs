@@ -218,16 +218,19 @@ test("meta and episodes resolve synopsis, rating, backdrop, poster, logo, and on
         }),
       };
     }
-    if (url.includes("33c4f1e3")) {
+    if (url.includes("64137805")) {
       return {
-        data: createServerFnBody([
-          {
-            number: 1,
-            title: { english: "To You, in 2000 Years" },
-            thumbnail: "https://example.com/ep1.jpg",
-            has_dub: true,
-          },
-        ]),
+        data: createServerFnBody({
+          rows: [
+            {
+              number: 1,
+              title: { english: "To You, in 2000 Years" },
+              thumbnail: "https://example.com/ep1.jpg",
+              has_dub: true,
+            },
+          ],
+          total: 1,
+        }),
       };
     }
     if (url.includes("93a33c99")) {
@@ -289,7 +292,7 @@ test("meta falls back gracefully to banner_image/cover_image and omits failed/nu
         }),
       };
     }
-    if (url.includes("33c4f1e3")) {
+    if (url.includes("64137805")) {
       return { data: createServerFnBody([]) };
     }
     if (url.includes("93a33c99")) {

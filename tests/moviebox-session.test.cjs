@@ -7,7 +7,8 @@ const code=transformSync(fs.readFileSync(path.join(__dirname,'../providers/movie
 function load(){
  const module={exports:{}};
  new Function('module','exports','require',code)(module,module.exports,key=>{
-  if(key==='./utils')return {decodeLink:JSON.parse,getProviderBaseUrl:async()=> 'https://officialmoviebox.com',absoluteUrl:(base,value)=>new URL(value,base).href};
+  if(key==='./utils')return {decodeLink:JSON.parse,getProviderBaseUrl:async()=> 'https://officialmoviebox.com',absoluteUrl:(base,value)=>new URL(value,base).href,parseNuxtDetail:()=>null};
+  if(key==='./playCrypto')return {fetchPlayV2:async(apiBase,params,headers,providerContext,signal)=>{const res=await providerContext.axios.get(`${apiBase}/wefeed-h5api-bff/subject/play?${params}`,{headers:{...headers,Cookie:'token='},signal});return {status:res.status,data:res.data};}};
   if(key==='../providerErrors')return {throwProviderError:(_p,_o,e)=>{throw e;}};
   throw Error('Unexpected import '+key);
  });
@@ -18,8 +19,11 @@ function context(reply){
  const requests=[];
  return {requests,providerContext:{commonHeaders:{'User-Agent':'mobile-browser'},axios:{get:async(url,config)=>{
   requests.push({url,config});
-  assert.equal(config.headers.Cookie,'token=');
-  if(url.includes('/subject/caption?'))return {status:200,data:{data:{captions:[]}}};
+  if(url.includes('/subject/play?'))assert.equal(config.headers.Cookie,'token=');
+  if(url.includes('/subject/caption?')){
+   assert.equal(config.headers.Cookie,undefined);
+   return {status:200,data:{data:{captions:[]}}};
+  }
   return reply;
  }}}};
 }

@@ -1588,6 +1588,16 @@ export const getCachedHomeTrays = async (
       }
 
       if (trays.length > 0) {
+        // Seed titleCache from all trays so #top10 cards inherit titles
+        // present on sibling trays of the same home response at zero request cost.
+        for (const tr of trays) {
+          for (const it of tr.items) {
+            const knownTitle = cleanTrayTitle(it.alt);
+            if (it.id && knownTitle && !titleCache.has(it.id)) {
+              titleCache.set(it.id, knownTitle);
+            }
+          }
+        }
         const entry = { trays, timestamp: Date.now() };
         homeTrayCache.set(`${effectiveBaseUrl}|${prefix}`, entry);
         if (effectiveBaseUrl !== baseUrl) {
@@ -1726,6 +1736,8 @@ export const netMirrorGetPosts = async ({
       );
 
       if (itemsToFetch.length > 0) {
+        let activeCookies = cookies;
+        let triedSessionRefresh = false;
         const concurrency = Math.min(6, itemsToFetch.length);
         let cursor = 0;
         const worker = async () => {
@@ -1737,7 +1749,7 @@ export const netMirrorGetPosts = async ({
                   method: "get",
                   baseUrl: effectiveBaseUrl,
                   path: `/mobile/${prefixPath}post.php?id=${it.id}&t=${t}`,
-                  cookieStr: cookies,
+                  cookieStr: activeCookies,
                   timeout: 6000,
                   allowCloudflarePrompt: false,
                 });
@@ -1745,11 +1757,25 @@ export const netMirrorGetPosts = async ({
                   postRes.status >= 200 &&
                     postRes.status < 300 &&
                     !isCloudflareChallenge(postRes)
-                    ? parseJsonBody<{ title?: string; t?: string; error?: string; data?: { title?: string } }>(postRes.data)
+                    ? parseJsonBody<{ title?: string; t?: string; name?: string; error?: string; data?: { title?: string; name?: string } }>(postRes.data)
                     : null;
-                if (isInvalidSessionBody(tData)) break;
+                if (isInvalidSessionBody(tData)) {
+                  if (!triedSessionRefresh && Date.now() >= (failedUnlockUntil.get(effectiveBaseUrl) || 0)) {
+                    triedSessionRefresh = true;
+                    const refreshed = await refreshNetMirrorSessionCookie(
+                      providerContext,
+                      effectiveBaseUrl,
+                      prefix
+                    );
+                    if (refreshed) {
+                      activeCookies = refreshed;
+                      continue;
+                    }
+                  }
+                  break;
+                }
                 const resolvedTitle = cleanTrayTitle(
-                  tData?.title || tData?.data?.title || tData?.t
+                  tData?.title || tData?.data?.title || tData?.t || tData?.name || tData?.data?.name
                 );
                 if (resolvedTitle) {
                   titleCache.set(it.id, resolvedTitle);
