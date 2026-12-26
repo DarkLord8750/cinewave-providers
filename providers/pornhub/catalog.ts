@@ -4,7 +4,13 @@ export const catalog: Catalog[] = [
   { title: "Trending", filter: "/video?o=tr" },
   { title: "Hot", filter: "/video?o=ht" },
   { title: "Most Viewed", filter: "/video?o=mv" },
+  { title: "Most Viewed Weekly", filter: "/video?o=mv&t=w" },
+  { title: "Most Viewed Monthly", filter: "/video?o=mv&t=m" },
+  { title: "Top Rated Weekly", filter: "/video?o=tr&t=w" },
+  { title: "Top Rated Monthly", filter: "/video?o=tr&t=m" },
   { title: "Newest", filter: "/video?o=cm" },
+  { title: "Longest", filter: "/video?o=lg" },
+  { title: "HD", filter: "/video?hd=1" },
   { title: "Recommended", filter: "/" },
 ];
 

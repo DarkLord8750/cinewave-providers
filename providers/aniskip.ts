@@ -1,6 +1,7 @@
 import { EpisodeLink, ProviderContext, SkipInterval } from "./types";
 import { getEpisodeNumber } from "./getCinemetaMeta";
 import { fetchTheIntroDbSkipTimings } from "./theintrodb";
+import { mapWithConcurrency } from "./http";
 
 function getAniSkipCache(): Record<string, any> {
   const state: any =
@@ -293,7 +294,7 @@ export async function enrichAnimeEpisodesWithSkipTimings<T extends EpisodeLink>(
     malId = await resolveMalIdFromTitle(title, providerContext);
   }
 
-  const promises = episodes.map(async (ep) => {
+  return mapWithConcurrency(episodes, 6, async (ep) => {
     let epNum: number | undefined;
     let animeEpNum: number | undefined;
     let epSeason = season;
@@ -335,6 +336,4 @@ export async function enrichAnimeEpisodesWithSkipTimings<T extends EpisodeLink>(
     }
     return ep;
   });
-
-  return Promise.all(promises);
 }

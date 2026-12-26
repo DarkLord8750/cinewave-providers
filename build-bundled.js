@@ -130,6 +130,7 @@ async function buildProvider(providerName) {
         const minified = await minify(code, {
           compress: {
             drop_console: false,
+            pure_funcs: ["console.log"],
             passes: 2,
             unsafe: false,
             unsafe_arrows: false,

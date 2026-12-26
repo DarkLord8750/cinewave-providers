@@ -1,4 +1,5 @@
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { Post, ProviderContext } from "../types";
 
 const providerValue = "gokuHD";
@@ -57,6 +58,7 @@ export const getPosts = async function ({
 
   const response = await axios.get(url, {
     signal,
+    timeout: DEFAULT_REQUEST_TIMEOUT_MS,
     headers: {
       ...commonHeaders,
       Referer: `${baseUrl}/`,
@@ -103,6 +105,7 @@ export const getSearchPosts = async function ({
 
     const response = await axios.get(apiUrl.href, {
       signal,
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       headers: {
         ...commonHeaders,
         Referer: `${baseUrl}/search/`,
@@ -137,6 +140,7 @@ export const getSearchPosts = async function ({
 
     const response = await axios.post(searchUrl, params.toString(), {
       signal,
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       headers: {
         ...commonHeaders,
         "Content-Type": "application/x-www-form-urlencoded",

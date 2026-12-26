@@ -1,4 +1,5 @@
 import type { Post, ProviderContext } from "../types";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { throwProviderError } from "../providerErrors";
 
 export const BASE_URL = "https://xhamster.com";
@@ -26,6 +27,59 @@ type SearchRequest = {
   providerContext: ProviderContext;
 };
 
+function parseInitialsPosts(html: string): Post[] {
+  const match = html.match(/window\.initials\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+  if (!match?.[1]) return [];
+  let data: any;
+  try {
+    data = JSON.parse(match[1]);
+  } catch {
+    return [];
+  }
+  const items: any[] = [];
+  function collectVideoThumbs(obj: unknown, depth = 0): void {
+    if (!obj || typeof obj !== "object" || depth > 5) return;
+    if (Array.isArray(obj)) return;
+    for (const [key, value] of Object.entries(obj)) {
+      if (key === "videoThumbProps" && Array.isArray(value)) {
+        items.push(...value);
+      } else {
+        collectVideoThumbs(value, depth + 1);
+      }
+    }
+  }
+  collectVideoThumbs(data);
+  if (items.length === 0) return [];
+
+  const posts = new Map<string, Post>();
+  for (const item of items) {
+    const rawHref = typeof item?.pageURL === "string" ? item.pageURL : "";
+    const title = typeof item?.title === "string" ? item.title.trim() : "";
+    const image =
+      (typeof item?.thumbURL === "string" && item.thumbURL) ||
+      (typeof item?.imageURL === "string" && item.imageURL) ||
+      "";
+    if (!rawHref || !title || !image.startsWith("http")) continue;
+    const link = rawHref.startsWith("http")
+      ? rawHref
+      : new URL(rawHref, BASE_URL).href;
+    if (posts.has(link)) continue;
+
+    const preview =
+      typeof item?.trailerURL === "string" && item.trailerURL.startsWith("http")
+        ? item.trailerURL
+        : "";
+    posts.set(link, {
+      title,
+      link,
+      image,
+      aspectRatio: 16 / 9,
+      ...(preview ? { preview: { url: preview, type: "video" } } : {}),
+    });
+  }
+  return [...posts.values()];
+}
+
 async function fetchPosts(
   url: string,
   signal: AbortSignal | undefined,
@@ -34,9 +88,16 @@ async function fetchPosts(
   const { axios, cheerio } = providerContext;
   const { data } = await axios.get<string>(url, {
     headers: REQUEST_HEADERS,
+    timeout: DEFAULT_REQUEST_TIMEOUT_MS,
     signal,
   });
-  const $ = cheerio.load(data || "");
+  const html = data || "";
+  const initialsPosts = parseInitialsPosts(html);
+  if (initialsPosts.length > 0) {
+    return initialsPosts;
+  }
+
+  const $ = cheerio.load(html);
   const posts = new Map<string, Post>();
 
   $(".video-thumb").each((_, element) => {

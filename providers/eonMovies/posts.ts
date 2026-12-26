@@ -1,4 +1,5 @@
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { Post, ProviderContext } from "../types";
 
 const providerValue = "eonMovies";
@@ -14,7 +15,7 @@ async function fetchPosts(
   signal: AbortSignal,
   providerContext: ProviderContext,
 ): Promise<Post[]> {
-  const response = await providerContext.axios.get(url, { signal, headers: providerContext.commonHeaders });
+  const response = await providerContext.axios.get(url, { signal, timeout: DEFAULT_REQUEST_TIMEOUT_MS, headers: providerContext.commonHeaders });
   const $ = providerContext.cheerio.load(response.data || "");
   const posts: Post[] = [];
 

@@ -1,5 +1,6 @@
 import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { throwProviderError } from "../providerErrors";
 
 async function fetchWithRetry(axios: any, url: string, config: any, retries = 2): Promise<any> {
@@ -60,7 +61,7 @@ async function posts(
 ): Promise<Post[]> {
   try {
     const { axios, cheerio, commonHeaders } = providerContext;
-    const res = await fetchWithRetry(axios, url, { headers: commonHeaders, signal });
+    const res = await fetchWithRetry(axios, url, { headers: commonHeaders, timeout: DEFAULT_REQUEST_TIMEOUT_MS, signal });
     const data = res.data;
     const $ = cheerio.load(data);
     const catalog: Post[] = [];

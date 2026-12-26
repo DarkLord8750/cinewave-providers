@@ -105,7 +105,7 @@ const getBaseUrlOverride = async (
         return override.trim().replace(/\/+$/, "");
       }
     }
-  } catch {}
+  } catch { }
   return undefined;
 };
 
@@ -120,7 +120,7 @@ const cacheResolvedBaseUrl = async (
     if (providerContext?.kvStore) {
       await providerContext.kvStore.set(BASE_URL_CACHE_KEY, resolvedBaseUrlCache);
     }
-  } catch {}
+  } catch { }
 };
 
 const isCheckPhpUrl = (rawUrl: string): boolean => {
@@ -167,12 +167,12 @@ const resolveFromCheckPage = async (
         if (liveOrigin && liveOrigin !== checkerOrigin) {
           return liveOrigin;
         }
-      } catch {}
+      } catch { }
     }
     if (checkOrigin && checkOrigin !== checkerOrigin) {
       return checkOrigin;
     }
-  } catch {}
+  } catch { }
   return undefined;
 };
 
@@ -206,7 +206,7 @@ export const getNetMirrorBaseUrl = async (
           return cachedOrigin;
         }
       }
-    } catch {}
+    } catch { }
   }
 
   if (typeof providerContext?.axios?.get === "function") {
@@ -237,7 +237,7 @@ export const getNetMirrorBaseUrl = async (
                 return origin;
               }
             }
-          } catch {}
+          } catch { }
         }
         return DEFAULT_NETMIRROR_BASE_URL;
       })().finally(() => {
@@ -337,7 +337,7 @@ const sharesRegistrableDomain = (originA: string, originB: string): boolean => {
     if (partsA.length >= 2 && partsB.length >= 2) {
       return partsA.slice(-2).join(".") === partsB.slice(-2).join(".");
     }
-  } catch {}
+  } catch { }
   return false;
 };
 
@@ -414,8 +414,8 @@ export const extractNetMirrorVerifyConfig = (
   const msite = msiteDynMatch
     ? `${msiteDynMatch[1]}${vsite}${msiteDynMatch[2]}`
     : msiteLitMatch
-    ? msiteLitMatch[1]
-    : `https://${vsite}.${hostDomain}/`;
+      ? msiteLitMatch[1]
+      : `https://${vsite}.${hostDomain}/`;
 
   let userverUrl = "";
   const caseAMatch = activeHtml.match(
@@ -425,9 +425,8 @@ export const extractNetMirrorVerifyConfig = (
     const sep1 = caseAMatch[1] || "";
     const sep2 = caseAMatch[2] || "";
     const suffix = caseAMatch[3] || "";
-    userverUrl = `${msite}${sep1}${qury}${sep2}${addhash}${suffix}${
-      suffix.endsWith("=") ? String(rand) : ""
-    }`;
+    userverUrl = `${msite}${sep1}${qury}${sep2}${addhash}${suffix}${suffix.endsWith("=") ? String(rand) : ""
+      }`;
   } else {
     const caseBMatch = activeHtml.match(
       /(?:window\.open\(\s*|window\.location(?:\.href)?\s*=\s*)["'](https?:\/\/[^"']+|\/[^"']+)["']\s*\+\s*addhash\w*(?:\s*\+\s*["']([^"']*)["'])?/
@@ -438,9 +437,8 @@ export const extractNetMirrorVerifyConfig = (
         ? `${normalizedBase}${rawPrefix}`
         : rawPrefix;
       const suffix = caseBMatch[2] || "";
-      userverUrl = `${prefixUrl}${addhash}${suffix}${
-        suffix.endsWith("=") ? String(rand) : ""
-      }`;
+      userverUrl = `${prefixUrl}${addhash}${suffix}${suffix.endsWith("=") ? String(rand) : ""
+        }`;
     } else {
       userverUrl = `${msite.replace(/\/?$/, "/")}?${qury}=${addhash}&a=y&t=${rand}`;
     }
@@ -456,8 +454,8 @@ export const extractNetMirrorVerifyConfig = (
     verifyUrl = verifyPath.startsWith("http")
       ? verifyPath
       : verifyPath.startsWith("/")
-      ? `${normalizedBase}${verifyPath}`
-      : `${normalizedBase}/${verifyPath}`;
+        ? `${normalizedBase}${verifyPath}`
+        : `${normalizedBase}/${verifyPath}`;
     verifyField = ajaxMatch[2] || "verify";
   }
 
@@ -500,7 +498,7 @@ const persistSessionToken = async (
   try {
     await kvStore.set("t_hash_t", token);
     await kvStore.set("t_hash_t_data", { token, ts: Date.now() });
-  } catch {}
+  } catch { }
 };
 
 const siteCfCache = new Map<string, NetMirrorCfSession>();
@@ -542,7 +540,7 @@ const readSiteCfSession = async (
         }
       }
     }
-  } catch {}
+  } catch { }
 
   return undefined;
 };
@@ -557,7 +555,7 @@ const clearSiteCfSession = async (
     if (providerContext.kvStore) {
       await providerContext.kvStore.delete(`netmirror_cf:${normalizedOrigin}`);
     }
-  } catch {}
+  } catch { }
 };
 
 const solveSiteCloudflare = (
@@ -621,7 +619,7 @@ const solveSiteCloudflare = (
         if (providerContext.kvStore) {
           try {
             await providerContext.kvStore.set(`netmirror_cf:${normalizedOrigin}`, session);
-          } catch {}
+          } catch { }
         }
       }
 
@@ -774,7 +772,7 @@ export const netMirrorRequest = async (
     let redirectedPath = "";
     try {
       redirectedPath = new URL(responseUrl).pathname;
-    } catch {}
+    } catch { }
     const isNetMirrorPath = /^\/(?:mobile\/|home\b|play\.php|playlist\.php)/i.test(
       redirectedPath
     );
@@ -804,7 +802,7 @@ export const netMirrorRequest = async (
       if (providerContext.kvStore) {
         await providerContext.kvStore.delete(BASE_URL_CACHE_KEY);
       }
-    } catch {}
+    } catch { }
     const freshOrigin = await getNetMirrorBaseUrl(providerContext, { forceRefresh: true });
     if (freshOrigin && freshOrigin !== activeOrigin) {
       activeOrigin = freshOrigin;
@@ -866,7 +864,7 @@ const triggerNetMirrorUserver = async (
         cfCacheKey
       );
     }
-  } catch {}
+  } catch { }
 
   if (!cachedCf && sharesRegistrableDomain(userverOrigin, baseUrl)) {
     cachedCf = await readSiteCfSession(providerContext, baseUrl);
@@ -901,7 +899,7 @@ const triggerNetMirrorUserver = async (
     if (kvStore) {
       await kvStore.delete(cfCacheKey);
     }
-  } catch {}
+  } catch { }
 
   if (typeof providerContext.openWebView !== "function") {
     console.log(
@@ -926,7 +924,7 @@ const triggerNetMirrorUserver = async (
           userAgent: wafResult.userAgent || "",
           ts: Date.now(),
         });
-      } catch {}
+      } catch { }
     }
 
     await axios
@@ -1103,7 +1101,7 @@ export const unlockNetMirrorMobileSession = async (
         } else {
           waitingClickCount = 0;
         }
-      } catch {}
+      } catch { }
     }
 
     if (verifiedToken) {
@@ -1153,11 +1151,11 @@ const unlockSharedSession = (
 const usableSessionToken = (value: unknown): string | undefined => {
   if (typeof value !== "string" || !value.trim()) return undefined;
   let token = value.trim();
-  try { token = decodeURIComponent(token); } catch {}
+  try { token = decodeURIComponent(token); } catch { }
   if (token.includes("::99")) return undefined;
   const timestamp = token.split("::")[2];
   if (timestamp && /^\d{10}$/.test(timestamp) &&
-      Date.now() / 1000 - Number(timestamp) >= 43200) return undefined;
+    Date.now() / 1000 - Number(timestamp) >= 43200) return undefined;
   return token;
 };
 
@@ -1184,7 +1182,7 @@ export const getNetMirrorCookie = async (
         t_hash_t = usableSessionToken(cached.token);
       }
     }
-  } catch {}
+  } catch { }
 
   if (!t_hash_t) {
     t_hash_t = await readJarSessionToken(providerContext, baseUrl);
@@ -1216,7 +1214,7 @@ export const resolveNewTvApiBase = async (
         return cached.apiBase;
       }
     }
-  } catch {}
+  } catch { }
 
   for (const domain of NETMIRROR_DISCOVERY_DOMAINS) {
     try {
@@ -1240,7 +1238,7 @@ export const resolveNewTvApiBase = async (
           return apiBase;
         }
       }
-    } catch {}
+    } catch { }
   }
 
   return "https://tv.imgcdn.kim";
@@ -1353,6 +1351,32 @@ const homeTrayCache = new Map<string, { trays: HomeTray[]; timestamp: number }>(
 const inFlightHomeTrays = new Map<string, Promise<HomeTray[]>>();
 const titleCache = new Map<string, string>();
 
+const cleanTrayTitle = (raw: unknown): string => {
+  const s = typeof raw === "string" ? raw.replace(/\s+/g, " ").trim() : "";
+  if (!s) return "";
+  if (/^(?:poster|image|img|thumbnail|cover|item\s+\d+|\d+)$/i.test(s)) return "";
+  return s;
+};
+
+const extractTrayCardTitle = ($card: any, $a: any, $img: any): string => {
+  const candidates = [
+    $img.attr("alt"),
+    $img.attr("data-alt"),
+    $img.attr("title"),
+    $a.attr("title"),
+    $a.attr("aria-label"),
+    $a.attr("data-title"),
+    $card.attr("data-title"),
+    $card.attr("title"),
+    $card.find(".title, .name, h3, h4, figcaption").first().text(),
+  ];
+  for (const c of candidates) {
+    const cleaned = cleanTrayTitle(c);
+    if (cleaned) return cleaned;
+  }
+  return "";
+};
+
 const parseHtmlTrays = (html: string, cheerio: any): HomeTray[] => {
   const trays: HomeTray[] = [];
   if (!html || typeof html !== "string") return trays;
@@ -1365,11 +1389,12 @@ const parseHtmlTrays = (html: string, cheerio: any): HomeTray[] => {
         const items: HomeTrayItem[] = [];
 
         $(el).find("article").each((_j: number, art: any) => {
-          const a = $(art).find("a[data-post]").first();
-          const id = a.attr("data-post") || $(art).attr("data-post");
-          const img =
-            $(art).find("img").attr("data-src") || $(art).find("img").attr("src");
-          const alt = $(art).find("img").attr("alt") || "";
+          const $art = $(art);
+          const a = $art.find("a[data-post]").first();
+          const imgEl = $art.find("img").first();
+          const id = a.attr("data-post") || $art.attr("data-post");
+          const img = imgEl.attr("data-src") || imgEl.attr("src");
+          const alt = extractTrayCardTitle($art, a, imgEl);
           if (id) {
             items.push({ id, image: img || "", alt });
           }
@@ -1384,12 +1409,14 @@ const parseHtmlTrays = (html: string, cheerio: any): HomeTray[] => {
         const title = $(el).find("span").first().text().trim() || "Top 10 Today";
         const items: HomeTrayItem[] = [];
         $(el).find(".top10-post, article").each((_j: number, art: any) => {
-          const a = $(art).find("a[data-post]").first();
-          const id = a.attr("data-post") || $(art).attr("data-post");
-          const img =
-            $(art).find("img").attr("data-src") || $(art).find("img").attr("src");
+          const $art = $(art);
+          const a = $art.find("a[data-post]").first();
+          const imgEl = $art.find("img").first();
+          const id = a.attr("data-post") || $art.attr("data-post");
+          const img = imgEl.attr("data-src") || imgEl.attr("src");
+          const alt = extractTrayCardTitle($art, a, imgEl);
           if (id) {
-            items.push({ id, image: img || "", alt: "" });
+            items.push({ id, image: img || "", alt });
           }
         });
         if (title && items.length > 0 && !trays.some((t) => t.title.toLowerCase() === title.toLowerCase())) {
@@ -1397,7 +1424,7 @@ const parseHtmlTrays = (html: string, cheerio: any): HomeTray[] => {
         }
       });
       if (trays.length > 0) return trays;
-    } catch {}
+    } catch { }
   }
 
   // Regex fallback
@@ -1503,15 +1530,14 @@ export const getCachedHomeTrays = async (
           try {
             await providerContext.kvStore.delete("t_hash_t");
             await providerContext.kvStore.delete("t_hash_t_data");
-          } catch {}
+          } catch { }
         }
 
         const newCookie = await unlockSharedSession(providerContext, effectiveBaseUrl);
 
         if (newCookie && !newCookie.includes("::99")) {
-          const freshCookies = `t_hash_t=${newCookie}; hd=on; ott=${
-            prefix === "hs" ? "dp" : prefix === "pv" ? "pv" : "nf"
-          }`;
+          const freshCookies = `t_hash_t=${newCookie}; hd=on; ott=${prefix === "hs" ? "dp" : prefix === "pv" ? "pv" : "nf"
+            }`;
           cookies = freshCookies;
           const { response: retryRes } = await netMirrorRequest(providerContext, {
             method: "get",
@@ -1558,7 +1584,7 @@ export const getCachedHomeTrays = async (
               trays.push(ht);
             }
           }
-        } catch {}
+        } catch { }
       }
 
       if (trays.length > 0) {
@@ -1683,7 +1709,7 @@ export const netMirrorGetPosts = async ({
       matchedTray = { title: "All Home Trays", items: mergedItems };
     }
 
-        // Default to the first tray if no filter match, keeping it 100% OTT-specific
+    // Default to the first tray if no filter match, keeping it 100% OTT-specific
     if (!matchedTray && trays.length > 0) {
       matchedTray = trays[0];
     }
@@ -1693,40 +1719,56 @@ export const netMirrorGetPosts = async ({
       const cookies = await getNetMirrorCookie(providerContext, prefix);
 
       // Most trays include a usable image alt title. Avoid a request per card
-      // on the catalog path; only fetch titles for cards without one.
+      // on the catalog path; fetch missing titles with bounded concurrency and
+      // one retry so rate-limits don't leave cards showing "Item <id>".
       const itemsToFetch = matchedTray.items.filter(
-        (it) => !titleCache.has(it.id) && !it.alt?.trim()
+        (it) => !titleCache.has(it.id) && !cleanTrayTitle(it.alt)
       );
 
       if (itemsToFetch.length > 0) {
-        await Promise.all(
-          itemsToFetch.map(async (it) => {
-            try {
-              const { response: postRes } = await netMirrorRequest(providerContext, {
-                method: "get",
-                baseUrl: effectiveBaseUrl,
-                path: `/mobile/${prefixPath}post.php?id=${it.id}&t=${t}`,
-                cookieStr: cookies,
-                timeout: 6000,
-                allowCloudflarePrompt: false,
-              });
-              const tData =
-                postRes.status >= 200 &&
-                postRes.status < 300 &&
-                !isCloudflareChallenge(postRes)
-                  ? parseJsonBody<{ title?: string }>(postRes.data)
-                  : null;
-              if (tData && tData.title) {
-                titleCache.set(it.id, tData.title);
+        const concurrency = Math.min(6, itemsToFetch.length);
+        let cursor = 0;
+        const worker = async () => {
+          while (cursor < itemsToFetch.length) {
+            const it = itemsToFetch[cursor++];
+            for (let attempt = 0; attempt < 2; attempt++) {
+              try {
+                const { response: postRes } = await netMirrorRequest(providerContext, {
+                  method: "get",
+                  baseUrl: effectiveBaseUrl,
+                  path: `/mobile/${prefixPath}post.php?id=${it.id}&t=${t}`,
+                  cookieStr: cookies,
+                  timeout: 6000,
+                  allowCloudflarePrompt: false,
+                });
+                const tData =
+                  postRes.status >= 200 &&
+                    postRes.status < 300 &&
+                    !isCloudflareChallenge(postRes)
+                    ? parseJsonBody<{ title?: string; t?: string; error?: string; data?: { title?: string } }>(postRes.data)
+                    : null;
+                if (isInvalidSessionBody(tData)) break;
+                const resolvedTitle = cleanTrayTitle(
+                  tData?.title || tData?.data?.title || tData?.t
+                );
+                if (resolvedTitle) {
+                  titleCache.set(it.id, resolvedTitle);
+                  it.alt = resolvedTitle;
+                  break;
+                }
+              } catch { }
+              if (attempt === 0) {
+                await new Promise((r) => setTimeout(r, 250));
               }
-            } catch {}
-          })
-        );
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: concurrency }, () => worker()));
       }
 
       const catalog: Post[] = [];
       for (const it of matchedTray.items) {
-        const title = titleCache.get(it.id) || it.alt?.trim() || `Item ${it.id}`;
+        const title = titleCache.get(it.id) || cleanTrayTitle(it.alt) || `Item ${it.id}`;
         const image = it.image || getPosterUrl(it.id, prefix);
         const link = `${it.id}|${prefix}|${encodeURIComponent(title)}`;
 
@@ -1815,13 +1857,12 @@ const refreshNetMirrorSessionCookie = async (
     try {
       await providerContext.kvStore.delete("t_hash_t");
       await providerContext.kvStore.delete("t_hash_t_data");
-    } catch {}
+    } catch { }
   }
   const freshToken = await unlockSharedSession(providerContext, baseUrl);
   if (!freshToken || freshToken.includes("::99")) return undefined;
-  return `t_hash_t=${freshToken}; hd=on; ott=${
-    prefix === "hs" ? "dp" : prefix === "pv" ? "pv" : "nf"
-  }`;
+  return `t_hash_t=${freshToken}; hd=on; ott=${prefix === "hs" ? "dp" : prefix === "pv" ? "pv" : "nf"
+    }`;
 };
 
 function readTitleResponse(response: any, section: "details" | "episodes") {
@@ -1877,7 +1918,7 @@ export const netMirrorGetMeta = async ({
       if (link.includes("title=")) {
         titleFromLink = decodeURIComponent(link.split("title=")[1].split("&")[0]);
       }
-    } catch {}
+    } catch { }
   } else {
     id = link;
   }
@@ -2139,7 +2180,7 @@ const buildStreamPlaybackHeaders = async (
         jarCfCookie = `cf_clearance=${siteCookies.cf_clearance}`;
       }
     }
-  } catch {}
+  } catch { }
 
   const mergedCookie = mergeCookieHeaders(
     jarCfCookie,
@@ -2215,8 +2256,8 @@ export const netMirrorGetStream = async ({
         effectiveBaseUrl = postReq.baseUrl;
         const pData =
           postReq.response.status >= 200 &&
-          postReq.response.status < 300 &&
-          !isCloudflareChallenge(postReq.response)
+            postReq.response.status < 300 &&
+            !isCloudflareChallenge(postReq.response)
             ? parseJsonBody(postReq.response.data)
             : null;
         if (pData?.title) {
@@ -2229,7 +2270,7 @@ export const netMirrorGetStream = async ({
             episodeNum = parseInt(String(pData.ep).replace(/[^0-9]/g, ""), 10) || undefined;
           }
         }
-      } catch {}
+      } catch { }
     }
   }
 
@@ -2250,10 +2291,10 @@ export const netMirrorGetStream = async ({
     const plPathsToTry = [
       ...(prefixPath
         ? [
-            `/mobile/${prefixPath}playlist.php?id=${id}&t=${encodeURIComponent(
-              title || "Title"
-            )}&tm=${tm}`,
-          ]
+          `/mobile/${prefixPath}playlist.php?id=${id}&t=${encodeURIComponent(
+            title || "Title"
+          )}&tm=${tm}`,
+        ]
         : []),
       `/mobile/playlist.php?id=${id}&t=${encodeURIComponent(title || "Title")}&tm=${tm}`,
     ];
@@ -2283,7 +2324,7 @@ export const netMirrorGetStream = async ({
           plData = resData;
           break;
         }
-      } catch {}
+      } catch { }
     }
 
     // 2. Secondary Native play.php -> playlist.php flow on current mirror host
@@ -2307,8 +2348,8 @@ export const netMirrorGetStream = async ({
 
         const playData =
           playReq.response.status >= 200 &&
-          playReq.response.status < 300 &&
-          !isCloudflareChallenge(playReq.response)
+            playReq.response.status < 300 &&
+            !isCloudflareChallenge(playReq.response)
             ? parseJsonBody<{ h?: string }>(playReq.response.data)
             : null;
         if (playData && playData.h) {
@@ -2340,7 +2381,7 @@ export const netMirrorGetStream = async ({
             plData = Array.isArray(parsedPl) ? parsedPl[0] : parsedPl;
           }
         }
-      } catch {}
+      } catch { }
     }
 
     if (plData && Array.isArray(plData.sources)) {
@@ -2388,7 +2429,7 @@ export const netMirrorGetStream = async ({
           if (content.includes("220884") || content.includes("Only Valid Users Allowed")) {
             hadAbuseVideo = true;
           }
-        } catch {}
+        } catch { }
       }
 
       let validSources: any[] = [];
@@ -2407,7 +2448,7 @@ export const netMirrorGetStream = async ({
           try {
             await providerContext.kvStore.delete("t_hash_t");
             await providerContext.kvStore.delete("t_hash_t_data");
-          } catch {}
+          } catch { }
         }
 
         const newCookie = await unlockSharedSession(providerContext, effectiveBaseUrl);
@@ -2432,10 +2473,10 @@ export const netMirrorGetStream = async ({
           const retryPaths = [
             ...(prefixPath
               ? [
-                  `/mobile/${prefixPath}playlist.php?id=${id}&t=${encodeURIComponent(
-                    title || "Title"
-                  )}&tm=${retryTm}`,
-                ]
+                `/mobile/${prefixPath}playlist.php?id=${id}&t=${encodeURIComponent(
+                  title || "Title"
+                )}&tm=${retryTm}`,
+              ]
               : []),
             `/mobile/playlist.php?id=${id}&t=${encodeURIComponent(
               title || "Title"
@@ -2470,7 +2511,7 @@ export const netMirrorGetStream = async ({
                 }
                 break;
               }
-            } catch {}
+            } catch { }
           }
         }
       }
@@ -2554,7 +2595,7 @@ export const netMirrorGetStream = async ({
               });
             }
           }
-        } catch {}
+        } catch { }
       }
     } catch (err) {
       console.error(`NewTV player API failed for ${id}:`, err);

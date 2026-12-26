@@ -77,6 +77,14 @@ export const getPosts = async ({
     if (!filter || filter === "featured") {
       return page > 1 ? [] : await fetchPosts(homeUrl, signal, providerContext);
     }
+    if (filter.startsWith("search:")) {
+      return await getSearchPosts({
+        searchQuery: filter.slice(7),
+        page,
+        signal,
+        providerContext,
+      });
+    }
     const path = catalogPaths.get(filter);
     if (!path) return [];
     const pageQuery = page > 1 ? `?page=${page}` : "";

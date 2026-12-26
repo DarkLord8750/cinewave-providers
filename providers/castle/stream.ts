@@ -1,4 +1,4 @@
-import { ProviderContext, Stream } from "../types";
+import { ProviderContext, Stream, TextTracks } from "../types";
 import {
   apiMovieDetails,
   apiVideoUrl,
@@ -8,6 +8,24 @@ import {
   QUALITY_NAME,
   QUALITY_NUM,
 } from "./castleCore";
+
+function mapSubtitles(rawSubs: any): TextTracks {
+  if (!Array.isArray(rawSubs)) return [];
+  const tracks: TextTracks = [];
+  for (const s of rawSubs) {
+    const uri = typeof (s?.url || s?.file || s?.src) === "string" ? String(s.url || s.file || s.src).trim() : "";
+    if (!uri || !/^https?:\/\//i.test(uri)) continue;
+    const title = String(s?.title || s?.languageName || s?.lang || s?.abbreviate || "Subtitle").trim();
+    const isVtt = /\.vtt(\?|#|$)/i.test(uri);
+    tracks.push({
+      title,
+      language: title,
+      type: isVtt ? "text/vtt" : "application/x-subrip",
+      uri,
+    });
+  }
+  return tracks;
+}
 
 export async function getStream({
   link,
@@ -52,16 +70,20 @@ export async function getStream({
         if (seen.has(url)) return;
         seen.add(url);
 
+        const isPreviewOnly = v.isPreview === true || /preview/i.test(url);
         const parts = [title];
         if (langName) parts.push(langName);
         if (QUALITY_NAME[res]) parts.push(QUALITY_NAME[res]);
-        if (/preview/i.test(url)) parts.push("preview");
+        if (isPreviewOnly) parts.push("Preview Only");
 
+        const subtitles = mapSubtitles(v.subtitles);
         streams.push({
           server:  parts.join(" - "),
           link:    url,
           type:    /\.m3u8(\?|#|$)/i.test(url) ? "m3u8" : "mp4",
           quality: String(QUALITY_NUM[res] || res || "720"),
+          ...(isPreviewOnly ? { tag: "Preview", tags: ["Preview"] } : {}),
+          ...(subtitles.length > 0 ? { subtitles } : {}),
         });
       } catch {
         /* try next */

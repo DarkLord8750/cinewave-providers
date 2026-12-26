@@ -1,4 +1,5 @@
 import { Post, ProviderContext } from "../types";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 
 const BASE_URL = "https://piratexplay.cc";
 
@@ -80,6 +81,7 @@ export const getPosts = async function ({
         ...commonHeaders,
         Referer: `${BASE_URL}/`,
       },
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
     const $ = cheerio.load(response.data);
@@ -119,6 +121,7 @@ export const getSearchPosts = async function ({
         ...commonHeaders,
         Referer: `${BASE_URL}/`,
       },
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
     const $ = cheerio.load(response.data);

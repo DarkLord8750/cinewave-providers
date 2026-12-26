@@ -1,5 +1,6 @@
 import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 
 const DEFAULT_BASE_URL = "https://asianc.id";
 
@@ -103,6 +104,7 @@ export const getPosts = async function ({
         ...(commonHeaders || {}),
         Referer: `${baseUrl}/`,
       },
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
 
@@ -138,6 +140,7 @@ export const getSearchPosts = async function ({
         ...(commonHeaders || {}),
         Referer: `${baseUrl}/`,
       },
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
 

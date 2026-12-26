@@ -1,4 +1,5 @@
 import { Post, ProviderContext } from "../types";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 
 const DB_BASE = "https://db.1flow.st";
 
@@ -25,6 +26,7 @@ export const getPosts = async function ({
   const url = `${DB_BASE}${cleanFilter}${cleanFilter.includes("?") ? "&" : "?"}page=${page}`;
   const response = await axios.get(url, {
     signal,
+    timeout: DEFAULT_REQUEST_TIMEOUT_MS,
     headers: {
       ...providerContext.commonHeaders,
       Referer: "https://www.1flow.st/",
@@ -81,6 +83,7 @@ export const getSearchPosts = async function ({
   const url = `${DB_BASE}/search/multi?query=${encodeURIComponent(cleanQuery)}&page=${page}`;
   const response = await axios.get(url, {
     signal,
+    timeout: DEFAULT_REQUEST_TIMEOUT_MS,
     headers: {
       ...providerContext.commonHeaders,
       Referer: "https://www.1flow.st/",

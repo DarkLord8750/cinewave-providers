@@ -1,5 +1,6 @@
 import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 
 const defaultHeaders = {
   Referer: "https://www.google.com",
@@ -103,7 +104,7 @@ async function fetchPosts({
     }
 
     const { axios, cheerio } = providerContext;
-    const res = await axios.get(url, { headers: defaultHeaders, signal });
+    const res = await axios.get(url, { headers: defaultHeaders, timeout: DEFAULT_REQUEST_TIMEOUT_MS, signal });
     const $ = cheerio.load(res.data || "");
 
     const seen = new Set<string>();

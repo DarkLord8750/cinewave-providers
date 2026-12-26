@@ -1,4 +1,5 @@
 import type { ProviderContext, Stream } from "../types";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { throwProviderError } from "../providerErrors";
 import { BASE_URL, REQUEST_HEADERS } from "./posts";
 
@@ -22,6 +23,7 @@ export async function getStream({
     const { axios, cheerio } = providerContext;
     const { data } = await axios.get<string>(link, {
       headers: REQUEST_HEADERS,
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
     const html = data || "";

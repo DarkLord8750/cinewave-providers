@@ -226,9 +226,15 @@ export const getStream = async function ({
     if (!playback.subjectId && playback.detailPath) {
       try {
         const detailUrl = absoluteUrl(baseUrl, `/moviesDetail/${playback.detailPath}`);
-        const res = await fetch(detailUrl);
-        if (res.ok) {
-          const detail = parseNuxtDetail(await res.text(), providerContext.cheerio);
+        const res = await providerContext.axios.get(detailUrl, {
+          headers: { "User-Agent": userAgent },
+          timeout: 12000,
+          validateStatus: () => true,
+          ...(signal ? { signal } : {}),
+        });
+        if (res && res.status >= 200 && res.status < 300) {
+          const html = typeof res.data === "string" ? res.data : String(res.data || "");
+          const detail = parseNuxtDetail(html, providerContext.cheerio);
           if (detail?.subject?.subjectId) {
             playback.subjectId = detail.subject.subjectId;
             if (!playback.fallbackSubjectId) {

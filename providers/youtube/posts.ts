@@ -1,4 +1,5 @@
 import { Post, ProviderContext } from "../types";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 
 const defaultHeaders = {
   "User-Agent":
@@ -62,6 +63,7 @@ function extractVideosFromData(data: any): Post[] {
 export const getPosts = async function ({
   filter,
   page,
+  signal,
   providerContext,
 }: {
   filter: string;
@@ -80,6 +82,8 @@ export const getPosts = async function ({
 
     const res = await axios.get(searchUrl, {
       headers: defaultHeaders,
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+      signal,
     });
 
     const match =
@@ -106,6 +110,7 @@ export const getPosts = async function ({
 export const getSearchPosts = async function ({
   searchQuery,
   page,
+  signal,
   providerContext,
 }: {
   searchQuery: string;
@@ -123,6 +128,8 @@ export const getSearchPosts = async function ({
 
     const res = await axios.get(searchUrl, {
       headers: defaultHeaders,
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+      signal,
     });
 
     const match =

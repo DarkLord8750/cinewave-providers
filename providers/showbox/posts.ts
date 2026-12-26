@@ -1,5 +1,6 @@
 import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 
 export const getPosts = async function ({
   filter,
@@ -66,7 +67,7 @@ async function posts({
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     try {
-      const res = await axios.get(url, { signal, headers: headers });
+      const res = await axios.get(url, { signal, timeout: DEFAULT_REQUEST_TIMEOUT_MS, headers: headers });
       const data = res.data;
       console.log(data);
       const $ = cheerio.load(data);

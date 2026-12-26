@@ -1,4 +1,5 @@
 import type { Info, ProviderContext } from "../types";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { throwProviderError } from "../providerErrors";
 import { REQUEST_HEADERS } from "./posts";
 
@@ -25,6 +26,7 @@ export async function getMeta({
     const { axios, cheerio } = providerContext;
     const { data } = await axios.get<string>(link, {
       headers: REQUEST_HEADERS,
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
     const html = data || "";

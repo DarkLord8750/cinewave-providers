@@ -1,5 +1,6 @@
 import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { throwProviderError } from "../providerErrors";
 
 const defaultHeaders = {
@@ -131,6 +132,7 @@ async function fetchPosts({
 
     const res = await axios.get(url, {
       headers: defaultHeaders,
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
 

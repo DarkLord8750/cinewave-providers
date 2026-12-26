@@ -1,5 +1,6 @@
 import { Info, Link, ProviderContext } from "../types";
 import { throwProviderError } from "../providerErrors";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import {
   absoluteUrl,
   detailPath,
@@ -71,15 +72,22 @@ export const getMeta = async function ({
   try {
     const baseUrl = await getProviderBaseUrl();
     const pageUrl = absoluteUrl(baseUrl, `/moviesDetail/${detailPath(link)}`);
-    const response = await fetch(pageUrl);
-    if (!response.ok) {
+    const response = await providerContext.axios.get(pageUrl, {
+      headers: {
+        "User-Agent": providerContext.commonHeaders?.["User-Agent"] || "Mozilla/5.0",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+      validateStatus: () => true,
+    });
+    if (!response || response.status < 200 || response.status >= 300) {
       throw new Error(
-        `HTTP ${response.status} ${response.statusText} | URL ${pageUrl}`,
+        `HTTP ${response?.status || "no response"} | URL ${pageUrl}`,
       );
     }
 
     const detail = parseNuxtDetail(
-      await response.text(),
+      typeof response.data === "string" ? response.data : String(response.data || ""),
       providerContext.cheerio,
     );
     if (!detail) throw new Error("MovieBox Web detail data was not found");

@@ -1,5 +1,6 @@
 import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { throwProviderError } from "../providerErrors";
 
 export const getPosts = async ({
@@ -47,10 +48,11 @@ async function getWithWAF(
   axios: any,
   openWebView: any,
   headers: any,
+  signal?: AbortSignal,
 ): Promise<any> {
   const baseUrl = url.split("/").slice(0, 3).join("/");
   try {
-    return await axios.get(url, { headers: { ...headers, Referer: baseUrl } });
+    return await axios.get(url, { headers: { ...headers, Referer: baseUrl }, timeout: DEFAULT_REQUEST_TIMEOUT_MS, signal });
   } catch (error: any) {
     if (error.response?.status === 403 && openWebView) {
       console.log(`WAF detected (403) for ${url}, using solver...`);
@@ -63,6 +65,8 @@ async function getWithWAF(
       });
       return await axios.get(url, {
         headers: { ...headers, Referer: baseUrl, Cookie: wafResult.cookie },
+        timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+        signal,
       });
     }
     throw error;
@@ -78,7 +82,7 @@ async function posts(
 ): Promise<Post[]> {
   try {
     const { axios, cheerio, openWebView, commonHeaders } = providerContext;
-    const res = await getWithWAF(url, axios, openWebView, commonHeaders);
+    const res = await getWithWAF(url, axios, openWebView, commonHeaders, signal);
     const html = res.data;
     const $ = cheerio.load(html);
     const uhdCatalog: Post[] = [];

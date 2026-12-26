@@ -1,4 +1,6 @@
 import { Post, ProviderContext } from "../types";
+
+const REQUEST_TIMEOUT_MS = 12000;
 import {
   DEFAULT_KAA_BASE_URL,
   KAA_HEADERS,
@@ -33,6 +35,7 @@ async function postSearch(
         Origin: baseUrl,
         Referer: `${baseUrl}/search?q=${encodeURIComponent(query)}`,
       },
+      timeout: REQUEST_TIMEOUT_MS,
       signal,
     },
   );
@@ -69,7 +72,7 @@ export const getPosts = async function ({
     url = `${baseUrl}/api/anime?page=${page}&filters=${encoded}`;
   }
 
-  const res = await axios.get(url, { headers: KAA_HEADERS, signal });
+  const res = await axios.get(url, { headers: KAA_HEADERS, timeout: REQUEST_TIMEOUT_MS, signal });
   return mapAnimePosts(res.data?.result || [], baseUrl);
 };
 

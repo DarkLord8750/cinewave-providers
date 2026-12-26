@@ -1,4 +1,5 @@
 import type { ProviderContext } from "../types";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 
 const BASE_HEADERS: Record<string, string> = {
   Accept:
@@ -156,7 +157,7 @@ export async function getPage(
 
   let original: any;
   try {
-    const response = await context.axios.get<string>(url, { signal, headers });
+    const response = await context.axios.get<string>(url, { signal, timeout: DEFAULT_REQUEST_TIMEOUT_MS, headers });
     if (!isChallenged(response)) {
       return response;
     }
@@ -218,6 +219,7 @@ export async function getPage(
   );
   const response = await context.axios.get<string>(url, {
     signal,
+    timeout: DEFAULT_REQUEST_TIMEOUT_MS,
     headers: retryHeaders,
   });
   if (isChallenged(response)) {

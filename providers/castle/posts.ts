@@ -16,12 +16,14 @@ function mapPost(item: any): Post | null {
   if (!id || !title) return null;
   const image = item.coverVerticalImage || item.coverHorizontalImage || item.coverImage || "https://img1.fhxod.com/placeholder.jpg";
   const lang = Array.isArray(item.languages) && item.languages.length > 0 ? String(item.languages[0]) : undefined;
+  const isPreviewOnly = Number(item.memberLevel) > 0 && item.unlockPlayback === false;
   return {
     title,
     link:  mediaLink(id),
     image,
     ...(item.movieType !== undefined ? { type: normalizeType(item.movieType) } : {}),
     ...(lang ? { tag: lang } : {}),
+    ...(isPreviewOnly ? { cornerTag: "Preview" } : {}),
   };
 }
 

@@ -1,4 +1,5 @@
 import { Post, ProviderContext } from "../types";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { throwProviderError } from "../providerErrors";
 import { API_BASE, commonHeaders, withKartoonsAuth } from "./headers";
 
@@ -24,7 +25,7 @@ export const getPosts = async function ({filter,page,signal,providerContext}: {
     const mapped = legacy.replace(/^\/shows/,"/catalog/show").replace(/^\/movies/,"/catalog/movie").replace("/featured","?catalog=popular");
     const url = new URL(API_BASE + mapped);
     url.searchParams.set("page",String(page));
-    const res = await axios.get(url.href,{headers:commonHeaders,signal});
+    const res = await axios.get(url.href,{headers:commonHeaders,timeout:DEFAULT_REQUEST_TIMEOUT_MS,signal});
     return (res.data?.data || []).map(formatPost).filter((p:Post|null):p is Post=>p !== null);
   } catch(error) { throwProviderError("Kartoons","getPosts",error); }
 };
@@ -35,7 +36,7 @@ export const getSearchPosts = async function ({searchQuery,page,signal,providerC
   try {
     const {axios} = await withKartoonsAuth(providerContext,signal);
     if (page > 1) return [];
-    const res = await axios.get(`${API_BASE}/search?q=${encodeURIComponent(searchQuery)}`,{headers:commonHeaders,signal});
+    const res = await axios.get(`${API_BASE}/search?q=${encodeURIComponent(searchQuery)}`,{headers:commonHeaders,timeout:DEFAULT_REQUEST_TIMEOUT_MS,signal});
     return (res.data?.data || []).map(formatPost).filter((p:Post|null):p is Post=>p !== null);
   } catch(error) { throwProviderError("Kartoons","getSearchPosts",error); }
 };

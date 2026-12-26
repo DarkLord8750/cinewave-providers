@@ -1,5 +1,6 @@
 import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 import { throwProviderError } from "../providerErrors";
 
 const defaultHeaders = {
@@ -94,6 +95,7 @@ async function fetchPosts({
     const requestHeaders = { ...defaultHeaders, Referer: `${baseUrl}/` };
     let res = await axios.get(url, {
       headers: requestHeaders,
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
       maxRedirects: 5,
     });
@@ -116,6 +118,7 @@ async function fetchPosts({
         // Fetch the min.js payload from the provider to safely execute slowAES
         const minJsRes = await axios.get(`${baseUrl}/min.js`, {
           headers: requestHeaders,
+          timeout: DEFAULT_REQUEST_TIMEOUT_MS,
           signal,
         });
 
@@ -140,6 +143,7 @@ async function fetchPosts({
         const newCookie = `Antiddos-systems-DH=${decrypted}`;
         res = await axios.get(url, {
           headers: { ...requestHeaders, Cookie: newCookie },
+          timeout: DEFAULT_REQUEST_TIMEOUT_MS,
           signal,
           maxRedirects: 5,
         });

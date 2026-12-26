@@ -2,6 +2,8 @@ import { Post, ProviderContext } from "../types";
 import { getBaseUrl } from "../getBaseUrl";
 import { throwProviderError } from "../providerErrors";
 
+const REQUEST_TIMEOUT_MS = 12000;
+
 const PROVIDER_NAME = "ExtraFlix";
 const BASE_URL_KEY = "ExtraFlix";
 
@@ -179,6 +181,7 @@ export const getPosts = async ({
         ...commonHeaders,
         Referer: `${trimBaseUrl(baseUrl)}/`,
       },
+      timeout: REQUEST_TIMEOUT_MS,
       signal,
     });
 
@@ -213,6 +216,7 @@ export const getSearchPosts = async ({
         Accept: "application/json",
         Referer: `${trimBaseUrl(baseUrl)}/`,
       },
+      timeout: REQUEST_TIMEOUT_MS,
       signal,
     });
 

@@ -1,4 +1,5 @@
 import type { ProviderContext } from "../types";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 
 export const BASE_URL = "https://www.pornhub.org";
 
@@ -22,7 +23,7 @@ export async function getWithRetry<T = string>(
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await axios.get<T>(url, { headers, signal });
+      return await axios.get<T>(url, { headers, timeout: DEFAULT_REQUEST_TIMEOUT_MS, signal });
     } catch (error: any) {
       lastError = error;
       if (signal?.aborted) throw error;

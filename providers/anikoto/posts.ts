@@ -1,4 +1,5 @@
 import { Post, ProviderContext } from "../types";
+import { DEFAULT_REQUEST_TIMEOUT_MS } from "../http";
 
 const BASE_URL = "https://anikototv.bz";
 
@@ -33,6 +34,7 @@ export const getPosts = async function ({
         ...providerContext.commonHeaders,
         Referer: `${BASE_URL}/`,
       },
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
 
@@ -94,6 +96,7 @@ export const getSearchPosts = async function ({
         ...providerContext.commonHeaders,
         Referer: `${BASE_URL}/`,
       },
+      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
 
