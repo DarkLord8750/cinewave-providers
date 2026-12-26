@@ -2,8 +2,8 @@ import { Post, ProviderContext } from "../types";
 import { throwProviderError } from "../providerErrors";
 import { apiHome, apiSearch, pickRows, mediaLink, SERIES_TYPES } from "./castleCore";
 
-const SKIP_HOME_ROWS = new Set(["Hot Erotic Series", "Bollywood Star"]);
-const PAGE_LIMIT = 20;
+const SKIP_HOME_ROWS = new Set(["Hot Erotic Series", "Bollywood Star", "Tollywood Star", "Polular TV Celebrity"]);
+const PAGE_LIMIT = 60;
 
 function normalizeType(movieType: any): "series" | "movie" {
   return SERIES_TYPES.has(String(movieType)) ? "series" : "movie";
@@ -15,10 +15,13 @@ function mapPost(item: any): Post | null {
   const title = item.title || item.name;
   if (!id || !title) return null;
   const image = item.coverVerticalImage || item.coverHorizontalImage || item.coverImage || "https://img1.fhxod.com/placeholder.jpg";
+  const lang = Array.isArray(item.languages) && item.languages.length > 0 ? String(item.languages[0]) : undefined;
   return {
     title,
     link:  mediaLink(id),
     image,
+    ...(item.movieType !== undefined ? { type: normalizeType(item.movieType) } : {}),
+    ...(lang ? { tag: lang } : {}),
   };
 }
 
@@ -73,6 +76,30 @@ export async function getPosts({
         }
       }
       return out;
+    }
+
+    // "row:<name>" → pick a specific live home row directly
+    if (filter && filter.startsWith("row:")) {
+      const target = filter.slice(4).trim().toLowerCase();
+      const env  = await apiHome(page, providerContext, signal);
+      const rows = pickRows(env).filter((row) => row && !SKIP_HOME_ROWS.has(String(row.name || "")));
+      const matched =
+        rows.find((r) => String(r.name || "").trim().toLowerCase() === target) ||
+        rows.find((r) => String(r.name || "").toLowerCase().includes(target));
+      if (matched) {
+        const out: Post[] = [];
+        const seen = new Set<string>();
+        for (const item of matched.contents ?? []) {
+          const p = mapPost(item);
+          if (p && !seen.has(p.link)) {
+            seen.add(p.link);
+            out.push(p);
+            if (out.length >= PAGE_LIMIT) return out;
+          }
+        }
+        return out;
+      }
+      return [];
     }
 
     // Anything else → keyword search

@@ -123,6 +123,59 @@ const cacheResolvedBaseUrl = async (
   } catch {}
 };
 
+const isCheckPhpUrl = (rawUrl: string): boolean => {
+  try {
+    return /\/check\.php$/i.test(new URL(rawUrl).pathname);
+  } catch {
+    return false;
+  }
+};
+
+const resolveFromCheckPage = async (
+  providerContext: ProviderContext,
+  checkUrl: string
+): Promise<string | undefined> => {
+  const checkerOrigin = extractOrigin(checkUrl);
+  try {
+    const pageRes = await providerContext.axios.get(checkUrl, {
+      headers: {
+        "User-Agent": NETMIRROR_APP_UA,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+      },
+      validateStatus: () => true,
+      timeout: 3500,
+    });
+    const html = typeof pageRes?.data === "string" ? pageRes.data : "";
+    const match = html.match(/CHECK_URL\s*=\s*["'](https?:\/\/[^"']+)["']/i);
+    const checkEndpoint = match?.[1];
+    if (!checkEndpoint) return undefined;
+    const checkOrigin = extractOrigin(checkEndpoint);
+    if (checkOrigin && checkOrigin !== checkerOrigin && typeof providerContext.axios.post === "function") {
+      try {
+        const postRes = await providerContext.axios.post(checkEndpoint, "action=check", {
+          headers: {
+            "User-Agent": NETMIRROR_APP_UA,
+            "Content-Type": "application/x-www-form-urlencoded",
+            Origin: checkerOrigin || checkOrigin,
+            Referer: checkUrl,
+          },
+          validateStatus: () => true,
+          timeout: 3500,
+        });
+        const payload = parseJsonBody<{ url?: string }>(postRes?.data);
+        const liveOrigin = extractOrigin(payload?.url);
+        if (liveOrigin && liveOrigin !== checkerOrigin) {
+          return liveOrigin;
+        }
+      } catch {}
+    }
+    if (checkOrigin && checkOrigin !== checkerOrigin) {
+      return checkOrigin;
+    }
+  } catch {}
+  return undefined;
+};
+
 export const getNetMirrorBaseUrl = async (
   providerContext?: ProviderContext,
   options?: { forceRefresh?: boolean }
@@ -173,7 +226,12 @@ export const getNetMirrorBaseUrl = async (
             const body = parseJsonBody<{ token_hash?: string }>(res?.data);
             if (body?.token_hash) {
               const decodedUrl = decodeBase64Utf8(body.token_hash);
-              const origin = extractOrigin(decodedUrl);
+              let origin = extractOrigin(decodedUrl);
+              if (origin && isCheckPhpUrl(decodedUrl)) {
+                // Discovery servers may point to an ISP connection-check page (e.g. net11.cc/check.php)
+                // whose /mobile/* routes return 404; follow its CHECK_URL to get the real mirror origin.
+                origin = await resolveFromCheckPage(providerContext, decodedUrl);
+              }
               if (origin) {
                 await cacheResolvedBaseUrl(providerContext, origin);
                 return origin;
@@ -723,6 +781,33 @@ export const netMirrorRequest = async (
     if (isNetMirrorPath && !(await getBaseUrlOverride(providerContext))) {
       await cacheResolvedBaseUrl(providerContext, redirectedOrigin);
       activeOrigin = redirectedOrigin;
+      cfSession = await readSiteCfSession(providerContext, activeOrigin);
+      targetUrl = buildTargetUrl(activeOrigin, toRelativePath(opts.path));
+      response = await executeNetMirrorAxios(
+        providerContext,
+        method,
+        targetUrl,
+        buildRequestHeaders(activeOrigin, cfSession, opts),
+        opts
+      );
+    }
+  }
+
+  // Self-heal if a stale connection-check or dead origin was cached in kvStore.
+  if (
+    response?.status === 404 &&
+    /^\/mobile\/(?:home|(?:pv\/|hs\/)?search\.php)/i.test(toRelativePath(opts.path)) &&
+    !(await getBaseUrlOverride(providerContext))
+  ) {
+    resolvedBaseUrlCache = null;
+    try {
+      if (providerContext.kvStore) {
+        await providerContext.kvStore.delete(BASE_URL_CACHE_KEY);
+      }
+    } catch {}
+    const freshOrigin = await getNetMirrorBaseUrl(providerContext, { forceRefresh: true });
+    if (freshOrigin && freshOrigin !== activeOrigin) {
+      activeOrigin = freshOrigin;
       cfSession = await readSiteCfSession(providerContext, activeOrigin);
       targetUrl = buildTargetUrl(activeOrigin, toRelativePath(opts.path));
       response = await executeNetMirrorAxios(

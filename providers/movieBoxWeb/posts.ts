@@ -96,10 +96,20 @@ async function fetchPosts(
   providerContext: ProviderContext,
 ): Promise<Post[]> {
   const baseUrl = await getProviderBaseUrl();
-  const response = await fetch(absoluteUrl(baseUrl, path), { signal });
-  if (!response.ok) throw new Error(`MovieBox Web returned ${response.status}`);
+  const response = await providerContext.axios.get(absoluteUrl(baseUrl, path), {
+    headers: {
+      "User-Agent": providerContext.commonHeaders?.["User-Agent"] || "Mozilla/5.0",
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    },
+    timeout: 12000,
+    validateStatus: () => true,
+    ...(signal ? { signal } : {}),
+  });
+  if (!response || response.status < 200 || response.status >= 300) {
+    throw new Error(`MovieBox Web returned ${response?.status || "no response"}`);
+  }
 
-  const html = await response.text();
+  const html = typeof response.data === "string" ? response.data : String(response.data || "");
   const $ = providerContext.cheerio.load(html);
   const subjects = collectSubjectPreviews(
     parseNuxtData(html, providerContext.cheerio),
@@ -161,6 +171,7 @@ async function fetchCatalogPage(
   filter: string,
   page: number,
   signal: AbortSignal,
+  providerContext: ProviderContext,
 ): Promise<Post[]> {
   const baseUrl = await getProviderBaseUrl();
   const params = new URLSearchParams({
@@ -171,16 +182,25 @@ async function fetchCatalogPage(
     params.set("tabId", "ONEROOM_MOVIE");
   }
 
-  const response = await fetch(
+  const response = await providerContext.axios.get(
     absoluteUrl(
       baseUrl,
       `/wefeed-h5api-bff/subject/trending?${params.toString()}`,
     ),
-    { headers: requestHeaders, signal },
+    {
+      headers: requestHeaders,
+      timeout: 10000,
+      validateStatus: () => true,
+      ...(signal ? { signal } : {}),
+    },
   );
-  if (!response.ok) throw new Error(`MovieBox Web returned ${response.status}`);
+  if (!response || response.status < 200 || response.status >= 300) {
+    throw new Error(`MovieBox Web returned ${response?.status || "no response"}`);
+  }
 
-  const payload = (await response.json()) as SubjectListResponse;
+  const payload = (typeof response.data === "string"
+    ? JSON.parse(response.data)
+    : response.data) as SubjectListResponse;
   if (payload.code !== 0) {
     throw new Error(payload.message || "MovieBox Web catalog request failed");
   }
@@ -209,7 +229,15 @@ export const getPosts = async function ({
 }): Promise<Post[]> {
   const path = filter || "/";
   if (["/", "/newWeb/movie", "/newWeb/tv-series"].includes(path)) {
-    return fetchCatalogPage(path, page, signal);
+    try {
+      return await fetchCatalogPage(path, page, signal, providerContext);
+    } catch (err) {
+      // Fall back to SSR HTML scraping when the BFF trending API rate-limits (HTTP 429).
+      if (page === 1) {
+        return fetchPosts(path, signal, providerContext);
+      }
+      throw err;
+    }
   }
   if (page > 1) return [];
   return fetchPosts(path, signal, providerContext);
