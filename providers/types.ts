@@ -76,6 +76,13 @@ export interface StreamDrm {
   base64Certificate?: boolean;
 }
 
+export interface StreamThumbnails {
+  type: "vtt" | "sprite";
+  url: string;
+  spriteUrl?: string;
+  headers?: Record<string, string>;
+}
+
 export interface Stream {
   server: string;
   link: string;
@@ -84,6 +91,7 @@ export interface Stream {
   tag?: string;
   tags?: string[];
   subtitles?: TextTracks;
+  thumbnails?: StreamThumbnails;
   headers?: any;
   drm?: StreamDrm;
   skip?: SkipInterval[];
