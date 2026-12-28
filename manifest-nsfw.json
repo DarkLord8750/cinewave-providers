@@ -43,5 +43,875 @@
     "disabled": false,
     "adult": true,
     "moduleVersionHeader": true
+  },
+  {
+    "display_name": "MissAV V2",
+    "value": "missavV2",
+    "version": "1.0",
+    "icon": "https://missav.ws/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Eporner V2",
+    "value": "epornerV2",
+    "version": "1.0",
+    "icon": "https://www.eporner.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "xHamster V2",
+    "value": "xhamsterV2",
+    "version": "1.0",
+    "icon": "https://vi.xhspot.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Pornhub V2",
+    "value": "pornhubV2",
+    "version": "1.0",
+    "icon": "https://www.pornhub.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "XNXX",
+    "value": "xnxx",
+    "version": "1.0",
+    "icon": "https://www.txnhh.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "xVideos",
+    "value": "xvideos",
+    "version": "1.0",
+    "icon": "https://www.xvv1deos.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "SpankBang",
+    "value": "spankbang",
+    "version": "1.0",
+    "icon": "https://spankbang.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Porntrex",
+    "value": "porntrex",
+    "version": "1.0",
+    "icon": "https://www.porntrex.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "PornHits",
+    "value": "pornhits",
+    "version": "1.0",
+    "icon": "https://www.pornhits.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "PornOne",
+    "value": "pornone",
+    "version": "1.0",
+    "icon": "https://pornone.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Beeg",
+    "value": "beeg",
+    "version": "1.0",
+    "icon": "https://beeg.porn/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "NoodleMagazine",
+    "value": "noodleMagazine",
+    "version": "1.0",
+    "icon": "https://tyler-brown.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "HQPorner",
+    "value": "hqporner",
+    "version": "1.0",
+    "icon": "https://hqporner.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "FullPorner",
+    "value": "fullporner",
+    "version": "1.0",
+    "icon": "https://fullporner.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Hanime",
+    "value": "hanime",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=hanime.tv&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "HStream",
+    "value": "hstream",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=hstream.moe&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Haho.moe",
+    "value": "hahomoe",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=haho.moe&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "HentaiHaven",
+    "value": "hentaihaven",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=hentaihaven.xxx&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "HentaiCity",
+    "value": "hentaicity",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=www.hentaicity.com&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "HentaiPro",
+    "value": "hentaipro",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=hentai.pro&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "AnimeIdHentai",
+    "value": "animeidhentai",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=animeidhentai.com&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Javtiful",
+    "value": "javtiful",
+    "version": "1.0",
+    "icon": "https://javtiful.com/images/logo/new_jt_logo.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Netflav",
+    "value": "netflav",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=netflav.com&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "FreePornVideos",
+    "value": "freepornvideos",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=freepornvideos.xxx&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Freeuseporn",
+    "value": "freeuseporn",
+    "version": "1.0",
+    "icon": "https://www.freeuseporn.com/images/favicons/favicon-96x96.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "YesPornPlease",
+    "value": "yespornplease",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=yespornpleasexxx.com&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Longvideos",
+    "value": "longvideos",
+    "version": "1.0",
+    "icon": "https://www.longvideos.xxx/img/favicon/apple-touch-icon.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "TrendyPorn",
+    "value": "trendyporn",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=www.trendyporn.com&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Porn4fans",
+    "value": "porn4fans",
+    "version": "1.0",
+    "icon": "https://www.porn4fans.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Aagmaal",
+    "value": "aagmaal",
+    "version": "1.0",
+    "icon": "https://aagmaall.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Desihub",
+    "value": "desihub",
+    "version": "1.0",
+    "icon": "https://desihub.sh/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Desimaal",
+    "value": "desimaal",
+    "version": "1.0",
+    "icon": "https://desimaal.live/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Desisins",
+    "value": "desisins",
+    "version": "1.0",
+    "icon": "https://desisins.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "DesiXFlix",
+    "value": "desixflix",
+    "version": "1.0",
+    "icon": "https://desixflix.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "HiWebXSeries",
+    "value": "hiwebxseries",
+    "version": "1.0",
+    "icon": "https://hiwebxseries.hot/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "ixiporn",
+    "value": "ixiporn",
+    "version": "1.0",
+    "icon": "https://ixiporn.live/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Mmsvibex",
+    "value": "mmsvibex",
+    "version": "1.0",
+    "icon": "https://mmsvibex.fit/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "TollyPro",
+    "value": "tollypro",
+    "version": "1.0",
+    "icon": "https://tellyhd.media/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Uncut99",
+    "value": "uncut99",
+    "version": "1.0",
+    "icon": "https://uncut99.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "UncutMaza",
+    "value": "uncutmaza",
+    "version": "1.0",
+    "icon": "https://uncutmaza.cc/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Xmaza",
+    "value": "xmaza",
+    "version": "1.0",
+    "icon": "https://xmaza.net/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "YMaal",
+    "value": "ymaal",
+    "version": "1.0",
+    "icon": "https://ymaal.co/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Asianpinay",
+    "value": "asianpinay",
+    "version": "1.0",
+    "icon": "https://asianpinay.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Happy2hub",
+    "value": "happy2hub",
+    "version": "1.0",
+    "icon": "https://happy2hub.eu/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "UKDevilz",
+    "value": "ukdevilz",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=ukdevilz.com&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Aflamk1",
+    "value": "aflamk1",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=www.aflamk1.net&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "AzNude",
+    "value": "aznude",
+    "version": "1.0",
+    "icon": "https://cdn.aznude.com/images/logo/v5/main-logo.svg",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Cam4 Live",
+    "value": "cam4",
+    "version": "1.0",
+    "icon": "https://cam4-static-test.xcdnpro.com/web/v2/app/phoenix/assets/static/media/favicon-512.d64f9b4e.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Chaturbate Live",
+    "value": "chaturbate",
+    "version": "1.0",
+    "icon": "https://web.static.mmcdn.com/images/logo.svg?hash=7c993ccd600a",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Cine18",
+    "value": "cine18",
+    "version": "1.0",
+    "icon": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://cinewebby.com&size=64",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Paradisehill",
+    "value": "paradisehill",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=en.paradisehill.cc&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Perverzija",
+    "value": "perverzija",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=tube.perverzija.com&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Pornken",
+    "value": "pornken",
+    "version": "1.0",
+    "icon": "https://t3.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://pornken.com&size=64",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Taboodaddy",
+    "value": "taboodaddy",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=taboodaddy.com&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Tabooporn",
+    "value": "tabooporn",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=tabooporn.com&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Vlxx",
+    "value": "vlxx",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=vlxx.sex&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "XFantazy",
+    "value": "xfantazy",
+    "version": "1.0",
+    "icon": "https://xfantazy.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Xnhau",
+    "value": "xnhau",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=xnhau.im&sz=256",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "XXXTube",
+    "value": "xxxtube",
+    "version": "1.0",
+    "icon": "https://x-x-x.tube/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "AllPornStream",
+    "value": "allpornstream",
+    "version": "1.0",
+    "icon": "https://img.apstream.org/logo_aps.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Archivebate",
+    "value": "archivebate",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=archivebate.com&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "BluMovies",
+    "value": "bluemovies",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=xxxparodyhd.net&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "FamilyPornHD",
+    "value": "familypornhd",
+    "version": "1.0",
+    "icon": "https://familypornhd.com/wp-content/uploads/2024/07/cropped-favicon-192x192.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "FXPrnHD",
+    "value": "fxprnhd",
+    "version": "1.0",
+    "icon": "https://fxpornhd.com/wp-content/uploads/2024/06/logo-fxpornhd.com_.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "IncestFlix",
+    "value": "incestflix",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=incestflix.com.co&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "InternetChicks",
+    "value": "internetchicks",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=internetchicks.com&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Mangoporn",
+    "value": "mangoporn",
+    "version": "1.0",
+    "icon": "https://mangoporn.net/wp-content/uploads/2024/07/mangoporn.net_.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Onlyjerk",
+    "value": "onlyjerk",
+    "version": "1.0",
+    "icon": "https://onlyjerk.net/wp-content/uploads/2024/01/apple-icon-180x180-1.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Porneec",
+    "value": "porneec",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=porneec.com&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Porngrey",
+    "value": "porngrey",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=porngrey.net&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Pornhoarder",
+    "value": "pornhoarder",
+    "version": "1.0",
+    "icon": "https://www.google.com/s2/favicons?domain=pornhoarder.org&sz=128",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Pornmz",
+    "value": "pornmz",
+    "version": "1.0",
+    "icon": "https://pornmz.com/wp-content/uploads/2021/03/PornMZ.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Pornobae",
+    "value": "pornobae",
+    "version": "1.0",
+    "icon": "https://pornobae.com/images/logo-new.png",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "JavGuru",
+    "value": "javguru",
+    "version": "1.0",
+    "icon": "https://jav.guru/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "JAVHd",
+    "value": "javhd",
+    "version": "1.0",
+    "icon": "https://javhd.today/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "JavMost",
+    "value": "javmost",
+    "version": "1.0",
+    "icon": "https://www.javmost.ws/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "JAVPoint",
+    "value": "javpoint",
+    "version": "1.0",
+    "icon": "https://javdoe.sh/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Javx",
+    "value": "javx",
+    "version": "1.0",
+    "icon": "https://javx.org/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "KRX18",
+    "value": "krx18",
+    "version": "1.0",
+    "icon": "https://krx18.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Sextb",
+    "value": "sextb",
+    "version": "1.0",
+    "icon": "https://sextb.net/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "SuperJav",
+    "value": "superjav",
+    "version": "1.0",
+    "icon": "https://supjav.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "SxyPrn",
+    "value": "sxyprn",
+    "version": "1.0",
+    "icon": "https://sxyprn.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Whoreshub",
+    "value": "whoreshub",
+    "version": "1.0",
+    "icon": "https://www.whoreshub.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Xmovies4u",
+    "value": "xmovies4u",
+    "version": "1.0",
+    "icon": "https://xmoviesforyou.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "XPrimeHub",
+    "value": "xprimehub",
+    "version": "1.0",
+    "icon": "https://xprimehub.pics/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Xtapes",
+    "value": "xtapes",
+    "version": "1.0",
+    "icon": "https://xtapes.to/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
+  },
+  {
+    "display_name": "Youperv",
+    "value": "youperv",
+    "version": "1.0",
+    "icon": "https://youperv.com/favicon.ico",
+    "type": "global",
+    "disabled": false,
+    "adult": true,
+    "moduleVersionHeader": true
   }
 ]
