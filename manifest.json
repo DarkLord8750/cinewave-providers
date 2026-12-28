@@ -700,5 +700,14 @@
     "type": "india",
     "disabled": false,
     "moduleVersionHeader": true
+  },
+  {
+    "display_name": "NetmirrorV2",
+    "value": "netmirrorV2",
+    "version": "1.0",
+    "icon": "https://cdn.jsdelivr.net/gh/DarkLord8750/cinewave-providers@main/assets/netmirrorV2.png",
+    "type": "global",
+    "disabled": false,
+    "moduleVersionHeader": true
   }
 ]
