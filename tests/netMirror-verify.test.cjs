@@ -1325,3 +1325,78 @@ test("netMirrorGetPosts returns distinct trays when home tray titles do not matc
   assert.equal(mixedTitles[3], "Mixed Hindi");
   assert.equal(new Set(mixedTitles).size, 4, `Expected 4 distinct trays, got: ${mixedTitles}`);
 });
+
+test("netMirrorGetPosts queries search.php for unmatched genres instead of duplicating home trays", async () => {
+  const nm = loadNetMirror();
+  const seenPaths = [];
+  const homeHtml = `
+    <div class="tray-container">
+      <h2>Only on Netflix</h2>
+      <article><a data-post="101"><img data-src="https://imgcdn.kim/poster/v/101.jpg" alt="Home Title" /></a></article>
+    </div>
+  `;
+  const ctx = {
+    cheerio,
+    kvStore: createKvStore({
+      netmirror_base_url: { baseUrl: "https://net90.cc", ts: Date.now() },
+      t_hash_t: VALID_TOKEN,
+    }),
+    axios: {
+      get: async (url) => {
+        seenPaths.push(url);
+        if (url.includes("/mobile/home")) {
+          return { status: 200, headers: {}, data: homeHtml };
+        }
+        if (url.includes("/mobile/pv/search.php")) {
+          return {
+            status: 200,
+            headers: {},
+            data: { searchResult: [{ id: "9001", t: "Prime Action Hit", y: "2026" }] },
+          };
+        }
+        if (url.includes("/mobile/search.php")) {
+          return {
+            status: 200,
+            headers: {},
+            data: { searchResult: [{ id: "8001", t: "Sci-Fi Movie", y: "2025" }] },
+          };
+        }
+        return { status: 404, headers: {}, data: "" };
+      },
+    },
+  };
+
+  // Exact home tray match stays on home trays (no extra search.php call)
+  const homePosts = await nm.netMirrorGetPosts({
+    filter: "Only on Netflix",
+    page: 1,
+    prefix: "",
+    providerContext: ctx,
+  });
+  assert.equal(homePosts.length, 1);
+  assert.equal(homePosts[0].title, "Home Title");
+  assert.ok(!seenPaths.some((u) => u.includes("search.php")));
+
+  // Unmatched genre hits /mobile/search.php and returns real distinct items
+  const genrePosts = await nm.netMirrorGetPosts({
+    filter: "Sci-Fi & Fantasy",
+    page: 1,
+    prefix: "",
+    providerContext: ctx,
+  });
+  assert.equal(genrePosts.length, 1);
+  assert.equal(genrePosts[0].title, "Sci-Fi Movie");
+  assert.equal(genrePosts[0].tag, "2025");
+  assert.ok(seenPaths.some((u) => u.includes("/mobile/search.php?s=sci-fi")));
+
+  // Prefix-aware search.php path for Prime Video
+  const pvPosts = await nm.netMirrorGetPosts({
+    filter: "Action Films",
+    page: 1,
+    prefix: "pv",
+    providerContext: ctx,
+  });
+  assert.equal(pvPosts.length, 1);
+  assert.equal(pvPosts[0].title, "Prime Action Hit");
+  assert.ok(seenPaths.some((u) => u.includes("/mobile/pv/search.php?s=action")));
+});

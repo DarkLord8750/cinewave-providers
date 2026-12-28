@@ -247,7 +247,7 @@
   {
     "display_name": "NetflixMirror",
     "value": "netflixMirror",
-    "version": "2.18",
+    "version": "2.19",
     "icon": "https://cdn.jsdelivr.net/gh/DarkLord8750/cinewave-providers@main/assets/netflixMirror.webp",
     "type": "global",
     "disabled": false,
@@ -257,7 +257,7 @@
   {
     "display_name": "PrimeMirror",
     "value": "primeMirror",
-    "version": "2.17",
+    "version": "2.18",
     "icon": "https://cdn.jsdelivr.net/gh/DarkLord8750/cinewave-providers@main/assets/primeMirror.webp",
     "type": "global",
     "disabled": false,
@@ -267,7 +267,7 @@
   {
     "display_name": "DisneyMirror",
     "value": "disneyMirror",
-    "version": "2.9",
+    "version": "2.10",
     "icon": "https://cdn.jsdelivr.net/gh/DarkLord8750/cinewave-providers@main/assets/disneyMirror.webp",
     "type": "global",
     "disabled": false,

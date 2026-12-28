@@ -1384,21 +1384,43 @@ const parseHtmlTrays = (html: string, cheerio: any): HomeTray[] => {
   if (cheerio && typeof cheerio.load === "function") {
     try {
       const $ = cheerio.load(html);
-      $(".tray-container").each((_i: number, el: any) => {
-        const title = $(el).find("h2").first().text().trim();
+      $(".tray-container, .lolomoRow").each((_i: number, el: any) => {
+        const $el = $(el);
+        const title = $el
+          .find("h2, h3, .tray-title, .row-header-title, .tray-link")
+          .first()
+          .text()
+          .trim();
         const items: HomeTrayItem[] = [];
+        const seenTrayIds = new Set<string>();
 
-        $(el).find("article").each((_j: number, art: any) => {
-          const $art = $(art);
-          const a = $art.find("a[data-post]").first();
-          const imgEl = $art.find("img").first();
-          const id = a.attr("data-post") || $art.attr("data-post");
-          const img = imgEl.attr("data-src") || imgEl.attr("src");
-          const alt = extractTrayCardTitle($art, a, imgEl);
-          if (id) {
-            items.push({ id, image: img || "", alt });
-          }
-        });
+        const cards = $el.find("article");
+        if (cards.length > 0) {
+          cards.each((_j: number, art: any) => {
+            const $art = $(art);
+            const a = $art.is("a[data-post]") ? $art : $art.find("a[data-post]").first();
+            const imgEl = $art.find("img").first();
+            const id = a.attr("data-post") || $art.attr("data-post");
+            const img = imgEl.attr("data-src") || imgEl.attr("src");
+            const alt = extractTrayCardTitle($art, a, imgEl);
+            if (id && !seenTrayIds.has(id)) {
+              seenTrayIds.add(id);
+              items.push({ id, image: img || "", alt });
+            }
+          });
+        } else {
+          $el.find("a[data-post]").each((_j: number, node: any) => {
+            const $a = $(node);
+            const imgEl = $a.find("img").first();
+            const id = $a.attr("data-post");
+            const img = imgEl.attr("data-src") || imgEl.attr("src");
+            const alt = extractTrayCardTitle($a, $a, imgEl);
+            if (id && !seenTrayIds.has(id)) {
+              seenTrayIds.add(id);
+              items.push({ id, image: img || "", alt });
+            }
+          });
+        }
 
         if (title && items.length > 0) {
           trays.push({ title, items });
@@ -1758,6 +1780,142 @@ const selectTrayForFilter = (
     : trays[startIndex];
 };
 
+const findExactOrAliasTrayMatch = (
+  trays: HomeTray[],
+  cleanFilter: string,
+  aliasMap: Record<string, string>
+): HomeTray | undefined => {
+  if (!cleanFilter) return undefined;
+
+  const exact = trays.find((tr) => tr.title.toLowerCase() === cleanFilter);
+  if (exact) return exact;
+
+  const alias = aliasMap[cleanFilter];
+  if (alias) {
+    const aliasMatch = trays.find((tr) => tr.title.toLowerCase() === alias);
+    if (aliasMatch) return aliasMatch;
+  }
+
+  return undefined;
+};
+
+const normalizeSearchTermForFilter = (cleanFilter: string): string => {
+  if (cleanFilter.startsWith("search:")) {
+    return cleanFilter.slice("search:".length).trim();
+  }
+  const map: Record<string, string> = {
+    "top movies": "2026",
+    "crime tv shows": "crime",
+    "mystery & thriller": "thriller",
+    "mystery and thriller movies": "thriller",
+    "sci-fi & fantasy": "sci-fi",
+    "sci-fi": "sci-fi",
+    "kids & family": "kids",
+    "kids & family movies": "kids",
+    "us tv shows dubbed in hindi": "hindi",
+    "asian movies & tv": "hindi",
+    "hindi movies & tv": "hindi",
+    "us tv shows": "series",
+    "korean dramas": "korean",
+    "drama tv": "drama",
+    "comedy series": "comedy",
+    "action films": "action",
+    "live action movies": "action",
+  };
+  return map[cleanFilter] || cleanFilter;
+};
+
+const buildPostsFromTray = async (
+  matchedTray: HomeTray,
+  prefix: NetMirrorOtt,
+  effectiveBaseUrl: string,
+  prefixPath: string,
+  t: number,
+  providerContext: ProviderContext
+): Promise<Post[]> => {
+  const cookies = await getNetMirrorCookie(providerContext, prefix);
+
+  // Most trays include a usable image alt title. Avoid a request per card
+  // on the catalog path; fetch missing titles with bounded concurrency and
+  // one retry so rate-limits don't leave cards showing "Item <id>".
+  const itemsToFetch = matchedTray.items.filter(
+    (it) => !titleCache.has(it.id) && !cleanTrayTitle(it.alt)
+  );
+
+  if (itemsToFetch.length > 0) {
+    let activeCookies = cookies;
+    let triedSessionRefresh = false;
+    const concurrency = Math.min(6, itemsToFetch.length);
+    let cursor = 0;
+    const worker = async () => {
+      while (cursor < itemsToFetch.length) {
+        const it = itemsToFetch[cursor++];
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const { response: postRes } = await netMirrorRequest(providerContext, {
+              method: "get",
+              baseUrl: effectiveBaseUrl,
+              path: `/mobile/${prefixPath}post.php?id=${it.id}&t=${t}`,
+              cookieStr: activeCookies,
+              timeout: 6000,
+              allowCloudflarePrompt: false,
+            });
+            const tData =
+              postRes.status >= 200 &&
+                postRes.status < 300 &&
+                !isCloudflareChallenge(postRes)
+                ? parseJsonBody<{ title?: string; t?: string; name?: string; error?: string; data?: { title?: string; name?: string } }>(postRes.data)
+                : null;
+            if (isInvalidSessionBody(tData)) {
+              if (!triedSessionRefresh && Date.now() >= (failedUnlockUntil.get(effectiveBaseUrl) || 0)) {
+                triedSessionRefresh = true;
+                const refreshed = await refreshNetMirrorSessionCookie(
+                  providerContext,
+                  effectiveBaseUrl,
+                  prefix
+                );
+                if (refreshed) {
+                  activeCookies = refreshed;
+                  continue;
+                }
+              }
+              break;
+            }
+            const resolvedTitle = cleanTrayTitle(
+              tData?.title || tData?.data?.title || tData?.t || tData?.name || tData?.data?.name
+            );
+            if (resolvedTitle) {
+              titleCache.set(it.id, resolvedTitle);
+              it.alt = resolvedTitle;
+              break;
+            }
+          } catch { }
+          if (attempt === 0) {
+            await new Promise((r) => setTimeout(r, 250));
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: concurrency }, () => worker()));
+  }
+
+  const catalog: Post[] = [];
+  for (const it of matchedTray.items) {
+    const title = titleCache.get(it.id) || cleanTrayTitle(it.alt) || `Item ${it.id}`;
+    const image = it.image || getPosterUrl(it.id, prefix);
+    const link = `${it.id}|${prefix}|${encodeURIComponent(title)}`;
+
+    catalog.push({
+      title,
+      link,
+      image,
+      aspectRatio: prefix === "pv" ? 16 / 9 : undefined,
+    });
+  }
+
+  return catalog;
+};
+
 export const netMirrorGetPosts = async ({
   filter,
   page,
@@ -1774,7 +1932,6 @@ export const netMirrorGetPosts = async ({
 }): Promise<Post[]> => {
   try {
     if (page > 1) return [];
-    const { axios } = providerContext;
     const baseUrl = await getNetMirrorBaseUrl(providerContext);
     const prefixPath = prefix ? `${prefix}/` : "";
     const t = Math.round(Date.now() / 1000);
@@ -1825,9 +1982,9 @@ export const netMirrorGetPosts = async ({
       "latest movies": "latest movies",
     };
 
-    let matchedTray: HomeTray | undefined;
+    const effectiveBaseUrl = await getNetMirrorBaseUrl(providerContext);
 
-    // "all" merges every live home tray (deduplicated) for maximum catalog coverage
+    // 2. "all" merges every live home tray (deduplicated) for maximum catalog coverage
     if (cleanFilter === "all" && trays.length > 0) {
       const mergedItems: HomeTray["items"] = [];
       const seenIds = new Set<string>();
@@ -1838,153 +1995,94 @@ export const netMirrorGetPosts = async ({
           mergedItems.push(it);
         }
       }
-      matchedTray = { title: "All Home Trays", items: mergedItems };
-    } else {
-      matchedTray = selectTrayForFilter(trays, cleanFilter, prefix, aliasMap);
-    }
-
-    if (matchedTray && matchedTray.items.length > 0) {
-      const effectiveBaseUrl = await getNetMirrorBaseUrl(providerContext);
-      const cookies = await getNetMirrorCookie(providerContext, prefix);
-
-      // Most trays include a usable image alt title. Avoid a request per card
-      // on the catalog path; fetch missing titles with bounded concurrency and
-      // one retry so rate-limits don't leave cards showing "Item <id>".
-      const itemsToFetch = matchedTray.items.filter(
-        (it) => !titleCache.has(it.id) && !cleanTrayTitle(it.alt)
+      return await buildPostsFromTray(
+        { title: "All Home Trays", items: mergedItems },
+        prefix,
+        effectiveBaseUrl,
+        prefixPath,
+        t,
+        providerContext
       );
+    }
 
-      if (itemsToFetch.length > 0) {
-        let activeCookies = cookies;
-        let triedSessionRefresh = false;
-        const concurrency = Math.min(6, itemsToFetch.length);
-        let cursor = 0;
-        const worker = async () => {
-          while (cursor < itemsToFetch.length) {
-            const it = itemsToFetch[cursor++];
-            for (let attempt = 0; attempt < 2; attempt++) {
-              try {
-                const { response: postRes } = await netMirrorRequest(providerContext, {
-                  method: "get",
-                  baseUrl: effectiveBaseUrl,
-                  path: `/mobile/${prefixPath}post.php?id=${it.id}&t=${t}`,
-                  cookieStr: activeCookies,
-                  timeout: 6000,
-                  allowCloudflarePrompt: false,
-                });
-                const tData =
-                  postRes.status >= 200 &&
-                    postRes.status < 300 &&
-                    !isCloudflareChallenge(postRes)
-                    ? parseJsonBody<{ title?: string; t?: string; name?: string; error?: string; data?: { title?: string; name?: string } }>(postRes.data)
-                    : null;
-                if (isInvalidSessionBody(tData)) {
-                  if (!triedSessionRefresh && Date.now() >= (failedUnlockUntil.get(effectiveBaseUrl) || 0)) {
-                    triedSessionRefresh = true;
-                    const refreshed = await refreshNetMirrorSessionCookie(
-                      providerContext,
-                      effectiveBaseUrl,
-                      prefix
-                    );
-                    if (refreshed) {
-                      activeCookies = refreshed;
-                      continue;
-                    }
-                  }
-                  break;
-                }
-                const resolvedTitle = cleanTrayTitle(
-                  tData?.title || tData?.data?.title || tData?.t || tData?.name || tData?.data?.name
-                );
-                if (resolvedTitle) {
-                  titleCache.set(it.id, resolvedTitle);
-                  it.alt = resolvedTitle;
-                  break;
-                }
-              } catch { }
-              if (attempt === 0) {
-                await new Promise((r) => setTimeout(r, 250));
-              }
-            }
-          }
-        };
-        await Promise.all(Array.from({ length: concurrency }, () => worker()));
-      }
+    // 3. Exact or alias match against live home trays (zero extra request)
+    const exactOrAliasTray = !cleanFilter.startsWith("search:")
+      ? findExactOrAliasTrayMatch(trays, cleanFilter, aliasMap)
+      : undefined;
+    if (exactOrAliasTray && exactOrAliasTray.items.length > 0) {
+      return await buildPostsFromTray(
+        exactOrAliasTray,
+        prefix,
+        effectiveBaseUrl,
+        prefixPath,
+        t,
+        providerContext
+      );
+    }
 
-      const catalog: Post[] = [];
-      for (const it of matchedTray.items) {
-        const title = titleCache.get(it.id) || cleanTrayTitle(it.alt) || `Item ${it.id}`;
-        const image = it.image || getPosterUrl(it.id, prefix);
-        const link = `${it.id}|${prefix}|${encodeURIComponent(title)}`;
-
-        catalog.push({
-          title,
-          link,
-          image,
-          aspectRatio: prefix === "pv" ? 16 / 9 : undefined,
+    // 4. Query search.php for genres and unmatched filters so rows fetch real
+    // titles beyond /mobile/home?app=1 instead of recycling the home trays.
+    const searchTerm = normalizeSearchTermForFilter(cleanFilter);
+    if (searchTerm) {
+      try {
+        const cookies = await getNetMirrorCookie(providerContext, prefix, false);
+        const { response: res } = await netMirrorRequest(providerContext, {
+          method: "get",
+          baseUrl: effectiveBaseUrl,
+          path: `/mobile/${prefixPath}search.php?s=${encodeURIComponent(searchTerm)}&t=${t}`,
+          cookieStr: cookies,
+          signal,
+          timeout: 6000,
+          allowCloudflarePrompt: false,
         });
-      }
 
-      return catalog;
+        const searchData =
+          res && res.status >= 200 && res.status < 300 && !isCloudflareChallenge(res)
+            ? parseJsonBody<{ searchResult?: any[] }>(res.data)
+            : null;
+        const results = Array.isArray(searchData?.searchResult)
+          ? searchData!.searchResult!
+          : [];
+        const catalog: Post[] = [];
+
+        for (const item of results) {
+          const id = item?.id;
+          const title = cleanTrayTitle(item?.t) || "";
+          if (!id || !title) continue;
+
+          titleCache.set(String(id), title);
+          const image = getPosterUrl(id, prefix);
+          const link = `${id}|${prefix}|${encodeURIComponent(title)}`;
+
+          catalog.push({
+            title,
+            link,
+            image,
+            tag: item?.y || (item?.r && item.r !== "Series" ? item.r : undefined),
+            aspectRatio: prefix === "pv" ? 16 / 9 : undefined,
+          });
+        }
+
+        if (catalog.length > 0) {
+          return catalog;
+        }
+      } catch { }
     }
 
-    // 3. Fallback: query search.php?s=
-    const effectiveBaseUrl = await getNetMirrorBaseUrl(providerContext);
-    const cookies = await getNetMirrorCookie(providerContext, prefix, false);
-    const { response: res } = await netMirrorRequest(providerContext, {
-      method: "get",
-      baseUrl: effectiveBaseUrl,
-      path: `/mobile/search.php?s=${encodeURIComponent(filter)}&t=${t}`,
-      cookieStr: cookies,
-      signal,
-      allowCloudflarePrompt: false,
-    });
-
-    const searchData =
-      res && res.status >= 200 && res.status < 300 && !isCloudflareChallenge(res)
-        ? parseJsonBody<{ searchResult?: any[] }>(res.data)
-        : null;
-    const results = searchData?.searchResult || [];
-    const catalog: Post[] = [];
-
-    for (const item of results) {
-      const id = item?.id;
-      const title = item?.t || "";
-      if (!id) continue;
-
-      titleCache.set(String(id), title);
-      const image = getPosterUrl(id, prefix);
-      const link = `${id}|${prefix}|${encodeURIComponent(title)}`;
-
-      catalog.push({
-        title,
-        link,
-        image,
-        tag: item?.y || (item?.r && item.r !== "Series" ? item.r : undefined),
-        aspectRatio: prefix === "pv" ? 16 / 9 : undefined,
-      });
+    // 5. Fallback: distribute unmatched filters across distinct OTT home trays
+    const fallbackTray = selectTrayForFilter(trays, cleanFilter, prefix, aliasMap);
+    if (fallbackTray && fallbackTray.items.length > 0) {
+      return await buildPostsFromTray(
+        fallbackTray,
+        prefix,
+        effectiveBaseUrl,
+        prefixPath,
+        t,
+        providerContext
+      );
     }
 
-    // Ultimate fallback if search returned 0 results: use the filter's mapped OTT tray
-    const fallbackTray =
-      trays.length > 0
-        ? trays[getFallbackTrayIndex(cleanFilter, prefix, trays.length)]
-        : undefined;
-    if (catalog.length === 0 && fallbackTray && fallbackTray.items.length > 0) {
-      for (const it of fallbackTray.items) {
-        const title = titleCache.get(it.id) || it.alt?.trim() || `Item ${it.id}`;
-        const image = it.image || getPosterUrl(it.id, prefix);
-        const link = `${it.id}|${prefix}|${encodeURIComponent(title)}`;
-        catalog.push({
-          title,
-          link,
-          image,
-          aspectRatio: prefix === "pv" ? 16 / 9 : undefined,
-        });
-      }
-    }
-
-    return catalog;
+    return [];
   } catch (err) {
     console.error(`netMirrorGetPosts error [${prefix}]:`, err);
     return [];
