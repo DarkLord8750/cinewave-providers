@@ -64,6 +64,140 @@ function loadDist(file) {
   return mod.exports;
 }
 
+function makeMockNewTvAxios() {
+  let tokenCount = 0;
+  let playerCalls = 0;
+  const urls = [];
+
+  const get = async (url, cfg = {}) => {
+    urls.push({ url, ott: cfg.headers?.ott, token: cfg.headers?.usertoken });
+    if (url.includes("/otp.php")) {
+      tokenCount++;
+      return { status: 200, data: { status: "ok", usertoken: `tok_${tokenCount}` } };
+    }
+    if (url.includes("/main.php")) {
+      const ott = cfg.headers?.ott;
+      if (ott === "pv") {
+        return {
+          status: 200,
+          data: {
+            status: "ok",
+            imgcdn_v: "https://imgcdn.kim/poster/v/------------------.jpg",
+            imgcdn_h: "https://imgcdn.kim/pv/341/------------------.jpg",
+            post: [
+              { cate: "Drama Movies", ids: "PV1,PV2" },
+              { cate: "Top 10 Movies in Prime", ids: "PV3" },
+            ],
+          },
+        };
+      }
+      return {
+        status: 200,
+        data: {
+          status: "ok",
+          imgcdn_v: "https://imgcdn.kim/poster/v/------------------.jpg",
+          imgcdn_h: "https://imgcdn.kim/poster/341/------------------.jpg",
+          post: [
+            { cate: "Horror Movies", ids: "101,102" },
+            { cate: "Top 10 Movies in Netflix Today", ids: "201" },
+            { cate: "Anime", ids: "301" },
+          ],
+        },
+      };
+    }
+    if (url.includes("/post.php")) {
+      const id = new URL(url).searchParams.get("id");
+      if (id === "800") {
+        return {
+          status: 200,
+          data: {
+            status: "ok",
+            title: "Series Alpha",
+            t: "https://whos.amung.us/widget/ignore.png",
+            type: "t",
+            year: "2025",
+            desc: "A test series",
+            ua: "U/A 16+",
+            main_poster: "https://imgcdn.kim/poster/h/------------------.jpg",
+            season: [{ id: "S1", s: "Season 1 (2 EP)" }],
+          },
+        };
+      }
+      return {
+        status: 200,
+        data: {
+          status: "ok",
+          title: `Movie ${id}`,
+          t: "https://whos.amung.us/widget/ignore.png",
+          type: "m",
+          year: "2026",
+          desc: `Desc ${id}`,
+          main_poster: "https://imgcdn.kim/poster/h/------------------.jpg",
+        },
+      };
+    }
+    if (url.includes("/episodes.php")) {
+      const page = Number(new URL(url).searchParams.get("page") || "1");
+      if (page === 1) {
+        return {
+          status: 200,
+          data: {
+            episodes: [{ id: "E1", ep: "1", t: "Pilot", ep_desc: "First" }],
+            nextPageShow: 1,
+            nextPage: 2,
+          },
+        };
+      }
+      return {
+        status: 200,
+        data: {
+          episodes: [{ id: "E2", ep: "2", t: "Second" }],
+          nextPageShow: 0,
+          nextPage: 0,
+        },
+      };
+    }
+    if (url.includes("/search.php")) {
+      const ott = cfg.headers?.ott;
+      return {
+        status: 200,
+        data: {
+          searchResult: [{ id: `${ott}_s1`, t: `${ott.toUpperCase()} Hit` }],
+        },
+      };
+    }
+    if (url.includes("/player.php")) {
+      playerCalls++;
+      if (playerCalls === 1) {
+        return { status: 200, data: { status: "otp" } };
+      }
+      return {
+        status: 200,
+        data: {
+          status: "ok",
+          video_link: "https://tv.imgcdn.kim/stream/master.m3u8?in=validtoken123",
+          referer: "https://net90.cc",
+        },
+      };
+    }
+    if (url.includes("master.m3u8")) {
+      return {
+        status: 200,
+        data: "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1280x720\nhttps://s22.example/720p/720p.m3u8?in=ip::tok\n",
+      };
+    }
+    if (url.includes("720p.m3u8")) {
+      return {
+        status: 200,
+        data: "#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:5.0,\nseg0.jpg\n",
+      };
+    }
+    return { status: 404, data: "" };
+  };
+
+  return { urls, get, request: async (cfg) => get(cfg.url, cfg) };
+}
+
 test("eclipsiaBridge normalizes streams, strips zero-width sort tags, rejects HTML, and maps subtitles", () => {
   const { normalizeEclipsiaStreams } = loadTs("providers/eclipsiaBridge.ts");
   const streams = normalizeEclipsiaStreams(
@@ -91,19 +225,174 @@ test("eclipsiaBridge normalizes streams, strips zero-width sort tags, rejects HT
   assert.equal(streams[1].quality, "2160");
 });
 
-test("netmirrorV2 built bundles export all handlers", () => {
+test("netmirrorV2 built bundles export all handlers and multi-OTT catalog", () => {
   const cat = loadDist("dist/netmirrorV2/catalog.js");
   const posts = loadDist("dist/netmirrorV2/posts.js");
   const meta = loadDist("dist/netmirrorV2/meta.js");
+  const episodes = loadDist("dist/netmirrorV2/episodes.js");
   const stream = loadDist("dist/netmirrorV2/stream.js");
-  assert.ok(Array.isArray(cat.catalog) && cat.catalog.length > 0);
+  assert.ok(Array.isArray(cat.catalog) && cat.catalog.length >= 16);
+  assert.ok(Array.isArray(cat.genres) && cat.genres.length >= 16);
   assert.equal(typeof posts.getPosts, "function");
   assert.equal(typeof posts.getSearchPosts, "function");
   assert.equal(typeof meta.getMeta, "function");
+  assert.equal(typeof episodes.getEpisodes, "function");
   assert.equal(typeof stream.getStream, "function");
 });
 
-test("netmirrorV2 getStream calls NewTV otp.php through providerContext.axios", async () => {
+test("netmirrorV2 getPosts paginates trays, orders Top 10 first, uses PV landscape posters, and avoids tracking t URLs", async () => {
+  const postsMod = loadDist("dist/netmirrorV2/posts.js");
+  const axios = makeMockNewTvAxios();
+  const ctx = { axios };
+
+  const page1 = await postsMod.getPosts({ filter: "nmv2:nf:all", page: 1, providerContext: ctx });
+  assert.equal(page1.length, 3);
+  assert.equal(page1[0].title, "Movie 201");
+  assert.equal(page1[0].link, "nmv2|nf|201");
+  assert.equal(page1[0].image, "https://imgcdn.kim/poster/v/201.jpg");
+
+  const page2 = await postsMod.getPosts({ filter: "nmv2:nf:all", page: 2, providerContext: ctx });
+  assert.equal(page2.length, 1);
+  assert.equal(page2[0].title, "Movie 301");
+
+  const pvPosts = await postsMod.getPosts({ filter: "nmv2:pv:all", page: 1, providerContext: ctx });
+  assert.equal(pvPosts[0].image, "https://imgcdn.kim/pv/341/PV3.jpg");
+  assert.equal(pvPosts[0].aspectRatio, 16 / 9);
+
+  const genrePosts = await postsMod.getPosts({ filter: "nmv2:search:action", page: 1, providerContext: ctx });
+  assert.equal(genrePosts.length, 3);
+  assert.deepEqual(
+    Array.from(genrePosts.map((p) => p.title)),
+    ["NF Hit", "PV Hit", "HS Hit"],
+  );
+});
+
+test("netmirrorV2 getMeta, getEpisodes, and getStream handle native nmv2 links with token refresh", async () => {
+  const metaMod = loadDist("dist/netmirrorV2/meta.js");
+  const episodesMod = loadDist("dist/netmirrorV2/episodes.js");
+  const streamMod = loadDist("dist/netmirrorV2/stream.js");
+  const axios = makeMockNewTvAxios();
+  const ctx = { axios };
+
+  const info = await metaMod.getMeta({ link: "nmv2|nf|800", providerContext: ctx });
+  assert.equal(info.title, "Series Alpha");
+  assert.equal(info.type, "series");
+  assert.equal(info.poster, "https://imgcdn.kim/poster/v/800.jpg");
+  assert.equal(info.image, "https://imgcdn.kim/poster/h/800.jpg");
+  assert.deepEqual(Array.from(info.tags), ["2025"]);
+  assert.equal(info.linkList[0].episodesLink, "nmv2|nf|S1|season|1|Series%20Alpha");
+
+  const eps = await episodesMod.getEpisodes({ url: info.linkList[0].episodesLink, providerContext: ctx });
+  assert.equal(eps.length, 2);
+  assert.equal(eps[0].title, "Episode 1: Pilot");
+  assert.equal(eps[1].link, "nmv2|nf|E2|ep|1|2");
+
+  const streams = await streamMod.getStream({ link: eps[1].link, type: "series", providerContext: ctx });
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].server, "NetMirror • Netflix");
+  assert.equal(streams[0].type, "m3u8");
+  assert.equal(streams[0].headers.Referer, "https://net90.cc/");
+  assert.equal(streams[0].headers.Origin, "https://net90.cc");
+});
+
+test("netmirrorV2 getStream rejects 220884 teasers, empty manifests, and File Has been Removed variants", async () => {
+  const streamMod = loadDist("dist/netmirrorV2/stream.js");
+  const makeCtx = (masterBody, variantStatus = 200, variantBody = "#EXTM3U\n#EXTINF:5,\na.jpg\n") => ({
+    axios: {
+      get: async (url) => {
+        if (url.includes("/otp.php")) return { status: 200, data: { status: "ok", usertoken: "t1" } };
+        if (url.includes("/player.php")) {
+          return {
+            status: 200,
+            data: { status: "ok", video_link: "https://tv.imgcdn.kim/hls/1.m3u8?in=tok123", referer: "https://net90.cc" },
+          };
+        }
+        if (url.includes("/hls/1.m3u8")) return { status: 200, data: masterBody };
+        return { status: variantStatus, data: variantBody };
+      },
+      request: async () => ({ status: 404, data: "" }),
+    },
+  });
+
+  const empty = await streamMod.getStream({
+    link: "nmv2|hs|1",
+    type: "movie",
+    providerContext: makeCtx("#EXTM3U\n#EXT-X-VERSION:3\n"),
+  });
+  assert.equal(empty.length, 0);
+
+  const teaser = await streamMod.getStream({
+    link: "nmv2|nf|2",
+    type: "movie",
+    providerContext: makeCtx("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://cdn/files/220884/1080p.m3u8?in=unknown::ni::t\n"),
+  });
+  assert.equal(teaser.length, 0);
+
+  const removed = await streamMod.getStream({
+    link: "nmv2|hs|3",
+    type: "movie",
+    providerContext: makeCtx(
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://s35.example/1080p.m3u8?in=ok\n",
+      200,
+      "File Has been Removed.",
+    ),
+  });
+  assert.equal(removed.length, 0);
+
+  const forbidden = await streamMod.getStream({
+    link: "nmv2|nf|4",
+    type: "movie",
+    providerContext: makeCtx(
+      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://s22.example/1080p.m3u8?in=ok\n",
+      404,
+      "<h1>Only Valid Users Allowed. error: in</h1>",
+    ),
+  });
+  assert.equal(forbidden.length, 0);
+});
+
+test("netmirrorV2 getStream refreshes token when player.php returns in=unknown", async () => {
+  const streamMod = loadDist("dist/netmirrorV2/stream.js");
+  let calls = 0;
+  const ctx = {
+    axios: {
+      get: async (url) => {
+        if (url.includes("/otp.php")) return { status: 200, data: { status: "ok", usertoken: `tok_${++calls}` } };
+        if (url.includes("/player.php")) {
+          const isFirst = calls <= 1;
+          return {
+            status: 200,
+            data: {
+              status: "ok",
+              video_link: isFirst
+                ? "https://tv.imgcdn.kim/hls/9.m3u8?in=unknown::ni::t"
+                : "https://tv.imgcdn.kim/hls/9.m3u8?in=valid123",
+              referer: "https://net90.cc",
+            },
+          };
+        }
+        if (url.includes("/hls/9.m3u8")) {
+          return {
+            status: 200,
+            data: "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://s22.example/720p.m3u8?in=ok\n",
+          };
+        }
+        return { status: 200, data: "#EXTM3U\n#EXTINF:5,\nseg.jpg\n" };
+      },
+      request: async () => ({ status: 404, data: "" }),
+    },
+  };
+  const streams = await streamMod.getStream({
+    link: "nmv2|nf|9",
+    type: "movie",
+    providerContext: ctx,
+  });
+  assert.equal(streams.length, 1);
+  assert.ok(calls >= 2);
+  assert.ok(streams[0].link.includes("in=valid123"));
+});
+
+test("netmirrorV2 getStream falls back to Soryn NewTV lookup for legacy TMDB payloads", async () => {
   const streamMod = loadDist("dist/netmirrorV2/stream.js");
   const requested = [];
   const ctx = {
