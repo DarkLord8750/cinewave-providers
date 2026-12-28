@@ -7,6 +7,7 @@ import {
   Stream,
   TextTracks,
 } from "./types";
+import { attachHlsDownloadOptions } from "./hlsDownloadOptions";
 import { toValidEpisode, toValidSeason } from "./tracking";
 
 export type NetMirrorOtt = "" | "pv" | "hs";
@@ -2525,6 +2526,7 @@ export const netMirrorGetStream = async ({
   const serverName =
     prefix === "hs" ? "Disney+" : prefix === "pv" ? "Prime Video" : "Netflix";
   const streamLinks: Stream[] = [];
+  const preloadedPlaylists = new Map<string, string>();
   let cookies = "";
 
   try {
@@ -2675,6 +2677,8 @@ export const netMirrorGetStream = async ({
           const content = typeof checkRes.data === "string" ? checkRes.data : "";
           if (content.includes("220884") || content.includes("Only Valid Users Allowed")) {
             hadAbuseVideo = true;
+          } else if (content.includes("#EXT-X-STREAM-INF")) {
+            preloadedPlaylists.set(testUrl, content);
           }
         } catch { }
       }
@@ -2870,6 +2874,9 @@ export const netMirrorGetStream = async ({
   }
 
   // 5. Sort streams: download-optimized if isDownload; otherwise quality descending
+  await attachHlsDownloadOptions(cleanStreamLinks, axios, signal, {
+    preloaded: preloadedPlaylists,
+  });
   cleanStreamLinks.sort((a, b) => {
     if (isDownload) {
       if (a.type === "mp4" && b.type !== "mp4") return -1;
