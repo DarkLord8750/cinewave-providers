@@ -12,6 +12,15 @@ export const NEWTV_PLAYER_UA =
 const NEWTV_API_UA =
   "Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0 /OS.GatuNewTV v1.0";
 
+const NEWTV_DISCOVERY_DOMAINS = [
+  "https://mobiledetects.com",
+  "https://mobiledetect.app",
+  "https://mobidetect.art",
+  "https://mobidetect.cc",
+];
+
+const API_BASE_CACHE_KEY = "nmv2_api_base";
+const API_BASE_TTL_MS = 6 * 60 * 60 * 1000;
 const TOKEN_CACHE_KEY = "nmv2_usertoken";
 const TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 const MAIN_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -68,6 +77,7 @@ interface MainCacheEntry {
 
 let memoryToken: TokenCacheEntry | null = null;
 let inFlightToken: Promise<string> | null = null;
+let memoryApiBase: { baseUrl: string; savedAt: number } | null = null;
 const mainCache = new Map<string, MainCacheEntry>();
 const inFlightMain = new Map<string, Promise<NewTvMainData | null>>();
 const cardCache = new Map<string, NewTvCardMeta>();
@@ -283,6 +293,81 @@ function parseJsonObject(raw: any): any | null {
   return null;
 }
 
+function decodeBase64Ascii(input: string): string {
+  const clean = String(input || "").trim();
+  if (!clean) return "";
+  try {
+    if (typeof atob === "function") return atob(clean);
+  } catch {
+    // Fallback below.
+  }
+  return "";
+}
+
+function normalizeNewTvBaseUrl(rawOriginOrBase: string): string | null {
+  const trimmed = String(rawOriginOrBase || "").trim().replace(/\/+$/, "");
+  if (!/^https?:\/\/[^/?#]+/i.test(trimmed)) return null;
+  return /\/newtv$/i.test(trimmed) ? trimmed : `${trimmed}/newtv`;
+}
+
+export async function getNewTvApiBase(
+  providerContext: ProviderContext,
+  signal?: AbortSignal,
+  forceDiscover = false,
+): Promise<string> {
+  const now = Date.now();
+  if (!forceDiscover && memoryApiBase && now - memoryApiBase.savedAt < API_BASE_TTL_MS) {
+    return memoryApiBase.baseUrl;
+  }
+
+  if (!forceDiscover && providerContext.kvStore) {
+    try {
+      const stored = await providerContext.kvStore.get<{ baseUrl: string; savedAt: number }>(
+        API_BASE_CACHE_KEY,
+      );
+      const valid = stored && normalizeNewTvBaseUrl(stored.baseUrl);
+      if (valid && typeof stored.savedAt === "number" && now - stored.savedAt < API_BASE_TTL_MS) {
+        memoryApiBase = { baseUrl: valid, savedAt: stored.savedAt };
+        return valid;
+      }
+    } catch {
+      // Fall through to default/discovery.
+    }
+  }
+
+  if (!forceDiscover) return NEWTV_BASE_URL;
+
+  // On-demand fallback discovery via checknewtv.php (same endpoint as netMirrorCommon.ts).
+  for (const domain of NEWTV_DISCOVERY_DOMAINS) {
+    try {
+      const res = await providerContext.axios.get(`${domain}/checknewtv.php`, {
+        headers: buildNewTvHeaders(),
+        timeout: 4000,
+        signal,
+      });
+      const body = parseJsonObject(res?.data);
+      const decoded = body?.token_hash ? decodeBase64Ascii(String(body.token_hash)) : "";
+      const discovered = normalizeNewTvBaseUrl(decoded);
+      if (discovered) {
+        const entry = { baseUrl: discovered, savedAt: Date.now() };
+        memoryApiBase = entry;
+        if (providerContext.kvStore) {
+          try {
+            await providerContext.kvStore.set(API_BASE_CACHE_KEY, entry);
+          } catch {
+            // Ignore kvStore write failures.
+          }
+        }
+        return discovered;
+      }
+    } catch {
+      // Try next discovery domain.
+    }
+  }
+
+  return NEWTV_BASE_URL;
+}
+
 export async function getNewTvToken(
   providerContext: ProviderContext,
   signal?: AbortSignal,
@@ -317,11 +402,23 @@ export async function getNewTvToken(
 
   const task = (async () => {
     try {
-      const res = await providerContext.axios.get(`${NEWTV_BASE_URL}/otp.php`, {
-        headers: buildNewTvHeaders(undefined, undefined, { otp: "111111" }),
-        timeout: DEFAULT_REQUEST_TIMEOUT_MS,
-        signal,
-      });
+      const baseUrl = await getNewTvApiBase(providerContext, signal, false);
+      let res: any;
+      try {
+        res = await providerContext.axios.get(`${baseUrl}/otp.php`, {
+          headers: buildNewTvHeaders(undefined, undefined, { otp: "111111" }),
+          timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+          signal,
+        });
+      } catch {
+        const freshBase = await getNewTvApiBase(providerContext, signal, true);
+        if (freshBase === baseUrl) return "";
+        res = await providerContext.axios.get(`${freshBase}/otp.php`, {
+          headers: buildNewTvHeaders(undefined, undefined, { otp: "111111" }),
+          timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+          signal,
+        });
+      }
       const body = parseJsonObject(res?.data);
       const token =
         body?.status === "ok" && body?.usertoken
@@ -360,17 +457,27 @@ export async function fetchNewTvJson(
   const query = Object.keys(params)
     .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(String(params[k]))}`)
     .join("&");
-  const url = `${NEWTV_BASE_URL}/${route}${query ? `?${query}` : ""}`;
 
   for (let attempt = 0; attempt < 2; attempt++) {
+    const baseUrl = await getNewTvApiBase(providerContext, signal, false);
+    const url = `${baseUrl}/${route}${query ? `?${query}` : ""}`;
     const token = await getNewTvToken(providerContext, signal, attempt === 1);
     if (!token) return null;
 
-    const res = await providerContext.axios.get(url, {
-      headers: buildNewTvHeaders(ott, token),
-      timeout: DEFAULT_REQUEST_TIMEOUT_MS,
-      signal,
-    });
+    let res: any;
+    try {
+      res = await providerContext.axios.get(url, {
+        headers: buildNewTvHeaders(ott, token),
+        timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+        signal,
+      });
+    } catch (err) {
+      if (attempt === 0 && !signal?.aborted) {
+        const freshBase = await getNewTvApiBase(providerContext, signal, true);
+        if (freshBase !== baseUrl) continue;
+      }
+      throw err;
+    }
     const data = parseJsonObject(res?.data);
     if (data && data.status === "otp" && attempt === 0) {
       continue;
@@ -574,6 +681,7 @@ export async function mapWithConcurrency<T, R>(
 export function resetNewTvCachesForTest(): void {
   memoryToken = null;
   inFlightToken = null;
+  memoryApiBase = null;
   mainCache.clear();
   inFlightMain.clear();
   cardCache.clear();

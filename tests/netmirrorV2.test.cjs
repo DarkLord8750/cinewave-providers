@@ -444,6 +444,55 @@ test("netmirrorV2 getStream refreshes token when player.php returns in=unknown",
   assert.ok(streams.some((s) => s.link.includes("in=valid123")));
 });
 
+test("netmirrorV2 strips BOM/CRLF in master playlists and discovers rotated API base via checknewtv.php", async () => {
+  const streamMod = loadDist("dist/netmirrorV2/stream.js");
+  const ctx = {
+    axios: {
+      get: async (url) => {
+        if (url.startsWith("https://tv.imgcdn.kim/")) {
+          throw new Error("ENOTFOUND tv.imgcdn.kim");
+        }
+        if (url.includes("/checknewtv.php")) {
+          return {
+            status: 200,
+            data: { token_hash: Buffer.from("https://mirror-new.example").toString("base64") },
+          };
+        }
+        if (url.startsWith("https://mirror-new.example/newtv/otp.php")) {
+          return { status: 200, data: { status: "ok", usertoken: "newtok" } };
+        }
+        if (url.startsWith("https://mirror-new.example/newtv/player.php")) {
+          return {
+            status: 200,
+            data: {
+              status: "ok",
+              video_link: "https://mirror-new.example/newtv/hls/nf/77.m3u8?in=valid77",
+              referer: "https://net90.cc",
+            },
+          };
+        }
+        if (url.includes("/hls/nf/77.m3u8")) {
+          return {
+            status: 200,
+            data: "\uFEFF#EXTM3U\r\n#EXT-X-VERSION:3\r\n#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1920x1080\r\nhttps://cdn.example/files/77/1080p.m3u8?in=ok\r\n",
+          };
+        }
+        return { status: 404, data: "" };
+      },
+      request: async () => ({ status: 404, data: "" }),
+    },
+  };
+
+  const streams = await streamMod.getStream({
+    link: "nmv2|nf|77",
+    type: "movie",
+    providerContext: ctx,
+  });
+  assert.equal(streams.length, 2);
+  assert.equal(streams[0].quality, "1080");
+  assert.equal(streams[0].link, "https://cdn.example/files/77/1080p.m3u8?in=ok");
+});
+
 test("netmirrorV2 getStream falls back to Soryn NewTV lookup for legacy TMDB payloads", async () => {
   const streamMod = loadDist("dist/netmirrorV2/stream.js");
   const requested = [];

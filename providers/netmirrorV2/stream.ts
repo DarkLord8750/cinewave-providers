@@ -28,13 +28,20 @@ function extractOrigin(rawUrl: string | undefined): string {
   return match ? match[1] : NEWTV_REFERER;
 }
 
+function sanitizePlaylistText(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  // Strip UTF-8 BOM and normalize line endings (aligned with CloudStream PlaylistSanitizer).
+  return raw.replace(/^\uFEFF/, "").replace(/\r\n|\r/g, "\n");
+}
+
 function buildPlaybackHeaders(
   rawReferer: string | undefined,
 ): Record<string, string> {
   const origin = extractOrigin(rawReferer);
+  const safeOrigin = origin.replace(/[\r\n\x00-\x1f\x7f]/g, "").trim();
   return {
-    Referer: `${origin}/`,
-    Origin: origin,
+    Referer: `${safeOrigin}/`,
+    Origin: safeOrigin,
   };
 }
 
@@ -164,7 +171,7 @@ async function normalizeAndExpandStreams(
         validateStatus: () => true,
       });
       if (masterRes && masterRes.status >= 200 && masterRes.status < 300) {
-        masterBody = typeof masterRes.data === "string" ? masterRes.data : "";
+        masterBody = sanitizePlaylistText(masterRes.data);
         if (masterBody && isConfirmedBadMaster(masterBody)) {
           continue;
         }
