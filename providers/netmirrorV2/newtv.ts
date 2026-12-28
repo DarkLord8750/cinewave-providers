@@ -163,6 +163,34 @@ export function getDetailBackdropUrl(
   );
 }
 
+export function getEpisodeImageUrl(
+  ott: NewTvOtt,
+  episodeId: string,
+  template?: string,
+): string {
+  // Verified live HTTP 200 across all 3 OTTs:
+  // nf: /epimg/150/<id>.jpg, pv: /pvepimg/341/<id>.jpg, hs: /hsepimg/<id>.jpg
+  if (ott === "pv") {
+    return resolveTemplateUrl(
+      template,
+      episodeId,
+      `https://imgcdn.kim/pvepimg/341/${PLACEHOLDER}.jpg`,
+    );
+  }
+  if (ott === "hs") {
+    return resolveTemplateUrl(
+      template,
+      episodeId,
+      `https://imgcdn.kim/hsepimg/${PLACEHOLDER}.jpg`,
+    );
+  }
+  return resolveTemplateUrl(
+    template,
+    episodeId,
+    `https://imgcdn.kim/epimg/150/${PLACEHOLDER}.jpg`,
+  );
+}
+
 export function makeMetaLink(ott: NewTvOtt, id: string): string {
   return `nmv2|${ott}|${id}`;
 }

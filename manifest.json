@@ -704,7 +704,7 @@
   {
     "display_name": "NetmirrorV2",
     "value": "netmirrorV2",
-    "version": "1.2",
+    "version": "1.3",
     "icon": "https://cdn.jsdelivr.net/gh/DarkLord8750/cinewave-providers@main/assets/netmirrorV2.png",
     "type": "global",
     "disabled": false,

@@ -90,9 +90,12 @@ async function searchAllOtts(
           const title = item?.t ? String(item.t).trim() : "";
           if (!id || !title || /^https?:\/\//i.test(title)) continue;
           seedCardTitle(ott, id, title);
-          const image = searchImgCdn
-            ? resolveTemplateUrl(searchImgCdn, id, getCardPosterUrl(ott, id, null))
-            : getCardPosterUrl(ott, id, null);
+          const image =
+            ott === "nf"
+              ? getCardPosterUrl(ott, id, null)
+              : searchImgCdn
+                ? resolveTemplateUrl(searchImgCdn, id, getCardPosterUrl(ott, id, null))
+                : getCardPosterUrl(ott, id, null);
           if (!image) continue;
           posts.push({
             id: `${ott}:${id}`,

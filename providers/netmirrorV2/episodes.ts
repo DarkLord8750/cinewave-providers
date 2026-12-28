@@ -1,6 +1,11 @@
 import { throwProviderError } from "../providerErrors";
 import { EpisodeLink, ProviderContext } from "../types";
-import { fetchNewTvJson, makeEpisodeLink, parseNewTvLink } from "./newtv";
+import {
+  fetchNewTvJson,
+  getEpisodeImageUrl,
+  makeEpisodeLink,
+  parseNewTvLink,
+} from "./newtv";
 
 export const getEpisodes = async function ({
   url,
@@ -43,12 +48,14 @@ export const getEpisodes = async function ({
           typeof item.ep_desc === "string" && item.ep_desc.trim()
             ? item.ep_desc.trim()
             : undefined;
+        const image = getEpisodeImageUrl(parsed.ott, epId);
 
         episodes.push({
           title,
           seasonNumber,
           episodeNumber: validEp,
           link: makeEpisodeLink(parsed.ott, epId, seasonNumber, validEp),
+          ...(image ? { image } : {}),
           ...(desc ? { description: desc } : {}),
         });
       }

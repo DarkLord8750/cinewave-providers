@@ -5,7 +5,7 @@ import {
   type EclipsiaScraperEntry,
 } from "../eclipsiaBridge";
 import { throwProviderError } from "../providerErrors";
-import { ProviderContext, Stream } from "../types";
+import { ProviderContext, Stream, TextTracks } from "../types";
 import {
   NEWTV_REFERER,
   OTT_LABELS,
@@ -50,7 +50,94 @@ function isConfirmedBadMaster(body: string): boolean {
   return false;
 }
 
-async function normalizeAndFilterStreams(
+function parseHlsAttr(line: string, name: string): string {
+  const match = new RegExp(`(?:[:,]|^)\\s*${name}=(?:"([^"]*)"|([^,]*))`).exec(
+    line,
+  );
+  return String(match?.[1] ?? match?.[2] ?? "").trim();
+}
+
+function extractMasterSubtitles(masterBody: string): TextTracks | undefined {
+  const subs: TextTracks = [];
+  const seen = new Set<string>();
+  const lines = masterBody.split(/\r?\n/);
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line.startsWith("#EXT-X-MEDIA:") || !line.includes("TYPE=SUBTITLES")) {
+      continue;
+    }
+    const rawUri = parseHlsAttr(line, "URI");
+    if (!rawUri || !/^https?:\/\//i.test(rawUri)) continue;
+    // subscdn.top serves direct WEBVTT at the matching .vtt URL (works with no Referer).
+    const uri = rawUri
+      .replace(/\.m3u8(?=[?#]|$)/i, ".vtt")
+      .replace(/\[/g, "%5B")
+      .replace(/\]/g, "%5D");
+    if (seen.has(uri)) continue;
+    seen.add(uri);
+    const title = parseHlsAttr(line, "NAME") || "Subtitle";
+    const language = (parseHlsAttr(line, "LANGUAGE") || "en")
+      .split(".")[0]
+      .toLowerCase();
+    subs.push({ title, language, type: "text/vtt", uri });
+  }
+
+  return subs.length > 0 ? subs : undefined;
+}
+
+function extractMuxedVariants(
+  masterBody: string,
+  baseStream: Stream,
+  subtitles?: TextTracks,
+): Stream[] {
+  // Only expose direct single-hop variants when audio is muxed (no TYPE=AUDIO
+  // line), so video-only tracks are never returned without audio.
+  if (/TYPE=AUDIO/i.test(masterBody)) return [];
+
+  const out: Stream[] = [];
+  const lines = masterBody.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (!line.startsWith("#EXT-X-STREAM-INF:")) continue;
+    const resolution = parseHlsAttr(line, "RESOLUTION");
+    const heightMatch = /x(\d+)/i.exec(resolution);
+    const quality = heightMatch ? heightMatch[1] : "auto";
+
+    let nextUrl = "";
+    for (let j = i + 1; j < lines.length; j++) {
+      const candidate = lines[j].trim();
+      if (!candidate) continue;
+      if (candidate.startsWith("#")) break;
+      nextUrl = candidate;
+      break;
+    }
+    if (!/^https?:\/\//i.test(nextUrl) || !hasValidStreamToken(nextUrl)) continue;
+    if (nextUrl.includes("/files/220884/") || nextUrl.includes("in=unknown")) {
+      continue;
+    }
+
+    const label =
+      quality !== "auto"
+        ? `${baseStream.server} (${quality}p)`
+        : baseStream.server;
+    out.push({
+      server: label,
+      link: nextUrl,
+      type: "m3u8",
+      quality,
+      headers: baseStream.headers,
+      ...(subtitles ? { subtitles } : {}),
+    });
+  }
+
+  out.sort(
+    (a, b) => parseInt(b.quality || "0", 10) - parseInt(a.quality || "0", 10),
+  );
+  return out;
+}
+
+async function normalizeAndExpandStreams(
   streams: Stream[],
   axios: ProviderContext["axios"],
   signal?: AbortSignal,
@@ -67,9 +154,7 @@ async function normalizeAndFilterStreams(
     const headers = buildPlaybackHeaders(rawReferer);
     const stream: Stream = { ...rawStream, link: url, headers };
 
-    // Best-effort check: only reject confirmed fake/empty manifests (220884,
-    // in=unknown, broken host, or empty #EXTM3U). Never drop streams on
-    // sandbox/network/timeout errors so players still receive valid links.
+    let masterBody = "";
     try {
       const masterRes = await axios.get(url, {
         headers,
@@ -79,8 +164,7 @@ async function normalizeAndFilterStreams(
         validateStatus: () => true,
       });
       if (masterRes && masterRes.status >= 200 && masterRes.status < 300) {
-        const masterBody =
-          typeof masterRes.data === "string" ? masterRes.data : "";
+        masterBody = typeof masterRes.data === "string" ? masterRes.data : "";
         if (masterBody && isConfirmedBadMaster(masterBody)) {
           continue;
         }
@@ -92,7 +176,23 @@ async function normalizeAndFilterStreams(
       // Keep the stream if the best-effort manifest check fails.
     }
 
-    kept.push(stream);
+    const subtitles =
+      stream.subtitles ||
+      (masterBody ? extractMasterSubtitles(masterBody) : undefined);
+    if (subtitles && !stream.subtitles) {
+      stream.subtitles = subtitles;
+    }
+
+    // For muxed-audio titles (e.g. Drishyam), place direct single-hop variant
+    // playlists first so ExoPlayer sends Referer directly to the CDN host.
+    const muxedVariants = masterBody
+      ? extractMuxedVariants(masterBody, stream, subtitles)
+      : [];
+    if (muxedVariants.length > 0) {
+      kept.push(...muxedVariants, stream);
+    } else {
+      kept.push(stream);
+    }
   }
 
   return attachHlsDownloadOptions(kept, axios, signal, { preloaded });
@@ -148,7 +248,7 @@ export const getStream = async function ({
         quality: "auto",
         headers,
       };
-      return normalizeAndFilterStreams(
+      return normalizeAndExpandStreams(
         [candidate],
         providerContext.axios,
         signal,
@@ -165,7 +265,7 @@ export const getStream = async function ({
       signal,
       { concurrency: 1, perScraperTimeoutMs: 20000, isDownload },
     );
-    return normalizeAndFilterStreams(streams, providerContext.axios, signal);
+    return normalizeAndExpandStreams(streams, providerContext.axios, signal);
   } catch (err) {
     throwProviderError("NetmirrorV2", "stream", err);
   }

@@ -6,6 +6,7 @@ import {
   fetchNewTvJson,
   getCardPosterUrl,
   getDetailBackdropUrl,
+  getEpisodeImageUrl,
   makeEpisodeLink,
   makeMovieLink,
   makeSeasonLink,
@@ -48,10 +49,16 @@ export const getMeta = async function ({
     const synopsis = typeof data.desc === "string" ? data.desc.trim() : "";
     const morelikeTmpl =
       typeof data.morelike_poster === "string" ? data.morelike_poster : "";
+    const epPosterTmpl =
+      typeof data.ep_poster === "string" ? data.ep_poster : "";
     const posterFallback = getCardPosterUrl(parsed.ott, parsed.id, null);
-    const poster = morelikeTmpl
-      ? resolveTemplateUrl(morelikeTmpl, parsed.id, posterFallback)
-      : posterFallback;
+    // Use vertical /poster/v/ JPEG for Netflix (morelike_poster /poster/341/ returns non-standard image/jpg).
+    const poster =
+      parsed.ott === "nf"
+        ? posterFallback
+        : morelikeTmpl
+          ? resolveTemplateUrl(morelikeTmpl, parsed.id, posterFallback)
+          : posterFallback;
     const background = getDetailBackdropUrl(parsed.ott, parsed.id, data);
     const isMovie = data.type === "m";
     const mainId = String(data.main_id || parsed.id).trim();
@@ -104,13 +111,16 @@ export const getMeta = async function ({
       const directLinks = data.episodes
         .filter((ep: any) => ep && ep.id)
         .map((ep: any, idx: number) => {
+          const epId = String(ep.id).trim();
           const epNum = parseInt(String(ep.ep || idx + 1), 10) || idx + 1;
           const epTitle = ep.t ? `Episode ${epNum}: ${ep.t}` : `Episode ${epNum}`;
+          const epImage = getEpisodeImageUrl(parsed.ott, epId, epPosterTmpl);
           return {
             title: epTitle,
             seasonNumber: 1,
             episodeNumber: epNum,
-            link: makeEpisodeLink(parsed.ott, String(ep.id).trim(), 1, epNum),
+            link: makeEpisodeLink(parsed.ott, epId, 1, epNum),
+            ...(epImage ? { image: epImage } : {}),
             type: "series" as const,
           };
         });

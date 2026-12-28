@@ -285,14 +285,74 @@ test("netmirrorV2 getMeta, getEpisodes, and getStream handle native nmv2 links w
   const eps = await episodesMod.getEpisodes({ url: info.linkList[0].episodesLink, providerContext: ctx });
   assert.equal(eps.length, 2);
   assert.equal(eps[0].title, "Episode 1: Pilot");
+  assert.equal(eps[0].image, "https://imgcdn.kim/epimg/150/E1.jpg");
   assert.equal(eps[1].link, "nmv2|nf|E2|ep|1|2");
 
   const streams = await streamMod.getStream({ link: eps[1].link, type: "series", providerContext: ctx });
-  assert.equal(streams.length, 1);
-  assert.equal(streams[0].server, "NetMirror • Netflix");
+  assert.ok(streams.length >= 1);
+  assert.ok(streams[0].server.startsWith("NetMirror • Netflix"));
   assert.equal(streams[0].type, "m3u8");
   assert.equal(streams[0].headers.Referer, "https://net90.cc/");
   assert.equal(streams[0].headers.Origin, "https://net90.cc");
+});
+
+test("netmirrorV2 getStream expands muxed-audio masters to direct variants + VTT subs, keeps multi-audio master intact", async () => {
+  const streamMod = loadDist("dist/netmirrorV2/stream.js");
+  const makeCtx = (masterBody) => ({
+    axios: {
+      get: async (url) => {
+        if (url.includes("/otp.php")) return { status: 200, data: { status: "ok", usertoken: "t1" } };
+        if (url.includes("/player.php")) {
+          return {
+            status: 200,
+            data: { status: "ok", video_link: "https://tv.imgcdn.kim/hls/10.m3u8?in=tok123", referer: "https://net90.cc" },
+          };
+        }
+        if (url.includes("/hls/10.m3u8")) return { status: 200, data: masterBody };
+        return { status: 404, data: "" };
+      },
+      request: async () => ({ status: 404, data: "" }),
+    },
+  });
+
+  const muxed = await streamMod.getStream({
+    link: "nmv2|nf|10",
+    type: "movie",
+    providerContext: makeCtx(
+      [
+        "#EXTM3U",
+        "#EXT-X-VERSION:3",
+        '#EXT-X-MEDIA:TYPE=SUBTITLES,GROUP-ID="subs",NAME="Hindi [CC]",LANGUAGE="hi.[CC]",URI="https://subscdn.top/subs/10/hi.[CC].m3u8"',
+        "#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=1920x1080",
+        "https://freecdn210.top/files/10/1080p/1080p.m3u8?in=1.2.3.4::abc",
+        "#EXT-X-STREAM-INF:BANDWIDTH=600000,RESOLUTION=1280x720",
+        "https://freecdn210.top/files/10/720p/720p.m3u8?in=1.2.3.4::abc",
+      ].join("\n"),
+    ),
+  });
+  assert.equal(muxed.length, 3);
+  assert.equal(muxed[0].quality, "1080");
+  assert.ok(muxed[0].link.startsWith("https://freecdn210.top/"));
+  assert.equal(muxed[0].subtitles[0].uri, "https://subscdn.top/subs/10/hi.%5BCC%5D.vtt");
+  assert.equal(muxed[0].subtitles[0].language, "hi");
+  assert.equal(muxed[2].quality, "auto");
+
+  const multiAudio = await streamMod.getStream({
+    link: "nmv2|nf|11",
+    type: "movie",
+    providerContext: makeCtx(
+      [
+        "#EXTM3U",
+        "#EXT-X-VERSION:3",
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aac",LANGUAGE="hin",NAME="1. Hindi",URI="https://s88.example/a/0/0.m3u8"',
+        "#EXT-X-STREAM-INF:BANDWIDTH=1000000,AUDIO=\"aac\",RESOLUTION=1920x1080",
+        "https://s88.example/files/11/1080p/1080p.m3u8?in=1.2.3.4::abc",
+      ].join("\n"),
+    ),
+  });
+  assert.equal(multiAudio.length, 1);
+  assert.equal(multiAudio[0].quality, "auto");
+  assert.ok(multiAudio[0].link.startsWith("https://tv.imgcdn.kim/"));
 });
 
 test("netmirrorV2 getStream rejects confirmed bad masters (220884, empty) but keeps stream on probe error", async () => {
@@ -379,9 +439,9 @@ test("netmirrorV2 getStream refreshes token when player.php returns in=unknown",
     type: "movie",
     providerContext: ctx,
   });
-  assert.equal(streams.length, 1);
+  assert.equal(streams.length, 2);
   assert.ok(calls >= 2);
-  assert.ok(streams[0].link.includes("in=valid123"));
+  assert.ok(streams.some((s) => s.link.includes("in=valid123")));
 });
 
 test("netmirrorV2 getStream falls back to Soryn NewTV lookup for legacy TMDB payloads", async () => {
