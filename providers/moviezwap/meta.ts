@@ -12,7 +12,7 @@ export const getMeta = async function ({
 }): Promise<Info> {
   try {
     const { axios, cheerio } = providerContext;
-    const baseUrl = await getBaseUrl("moviezwap");
+    const baseUrl = (await getBaseUrl("moviezwap")).replace(/\/+$/, "");
     const url = new URL(link, `${baseUrl}/`).href;
     const res = await axios.get(url);
     const data = res.data;
@@ -21,7 +21,7 @@ export const getMeta = async function ({
     // 1. Poster image find  image with width 260
     let image = $('img[width="260"]').attr("src") || "";
     if (image && !image.startsWith("http")) {
-      image = baseUrl + image;
+      image = new URL(image, `${baseUrl}/`).href;
     }
 
     const tags = $("font[color='steelblue']")
@@ -35,7 +35,6 @@ export const getMeta = async function ({
     // 3. Info table
     let synopsis = "";
     let imdbId = "";
-    let type = "movie";
     let infoRows: string[] = [];
     $("td:contains('Movie Information')")
       .parent()
@@ -66,23 +65,35 @@ export const getMeta = async function ({
           // Only add links with quality in text
           links.push({
             title: text,
-            directLinks: [{ title: "Movie", link: baseUrl + downloadPage }],
+            directLinks: [
+              { title: "Movie", link: new URL(downloadPage, `${baseUrl}/`).href },
+            ],
           });
         }
       },
     );
 
     $("img[src*='/images/play.png']").each((i, el) => {
-      const downloadPage = $(el).siblings("a").attr("href");
+      const downloadPage = $(el).siblings("a").attr("href") || "";
       const text = $(el).siblings("a").text().trim();
-      console.log("Found link:🔥🔥", text, downloadPage);
-      if (downloadPage && text) {
-        links.push({
-          title: text,
-          episodesLink: baseUrl + downloadPage,
-        });
+      if (
+        !downloadPage ||
+        !text ||
+        /(?:download|dwload)\.php\?file=/i.test(downloadPage)
+      ) {
+        return;
       }
+      links.push({
+        title: text,
+        episodesLink: new URL(downloadPage, `${baseUrl}/`).href,
+      });
     });
+
+    const type =
+      links.length > 0 &&
+      links.every((l) => Boolean(l.episodesLink && !l.directLinks?.length))
+        ? "series"
+        : "movie";
 
     return {
       title,

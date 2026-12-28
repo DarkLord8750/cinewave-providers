@@ -294,6 +294,12 @@ export async function enrichAnimeEpisodesWithSkipTimings<T extends EpisodeLink>(
     malId = await resolveMalIdFromTitle(title, providerContext);
   }
 
+  const MAX_BULK_SKIP_EPISODES = 60;
+  if (episodes.length > MAX_BULK_SKIP_EPISODES) {
+    // Long-running series (e.g. One Piece) resolve skip timings per episode in getStream.
+    return episodes;
+  }
+
   return mapWithConcurrency(episodes, 6, async (ep) => {
     let epNum: number | undefined;
     let animeEpNum: number | undefined;
