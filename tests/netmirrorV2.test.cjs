@@ -295,9 +295,9 @@ test("netmirrorV2 getMeta, getEpisodes, and getStream handle native nmv2 links w
   assert.equal(streams[0].headers.Origin, "https://net90.cc");
 });
 
-test("netmirrorV2 getStream rejects 220884 teasers, empty manifests, and File Has been Removed variants", async () => {
+test("netmirrorV2 getStream rejects confirmed bad masters (220884, empty) but keeps stream on probe error", async () => {
   const streamMod = loadDist("dist/netmirrorV2/stream.js");
-  const makeCtx = (masterBody, variantStatus = 200, variantBody = "#EXTM3U\n#EXTINF:5,\na.jpg\n") => ({
+  const makeCtx = (masterHandler) => ({
     axios: {
       get: async (url) => {
         if (url.includes("/otp.php")) return { status: 200, data: { status: "ok", usertoken: "t1" } };
@@ -307,8 +307,8 @@ test("netmirrorV2 getStream rejects 220884 teasers, empty manifests, and File Ha
             data: { status: "ok", video_link: "https://tv.imgcdn.kim/hls/1.m3u8?in=tok123", referer: "https://net90.cc" },
           };
         }
-        if (url.includes("/hls/1.m3u8")) return { status: 200, data: masterBody };
-        return { status: variantStatus, data: variantBody };
+        if (url.includes("/hls/1.m3u8")) return masterHandler();
+        return { status: 404, data: "" };
       },
       request: async () => ({ status: 404, data: "" }),
     },
@@ -317,38 +317,30 @@ test("netmirrorV2 getStream rejects 220884 teasers, empty manifests, and File Ha
   const empty = await streamMod.getStream({
     link: "nmv2|hs|1",
     type: "movie",
-    providerContext: makeCtx("#EXTM3U\n#EXT-X-VERSION:3\n"),
+    providerContext: makeCtx(() => ({ status: 200, data: "#EXTM3U\n#EXT-X-VERSION:3\n" })),
   });
   assert.equal(empty.length, 0);
 
   const teaser = await streamMod.getStream({
     link: "nmv2|nf|2",
     type: "movie",
-    providerContext: makeCtx("#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://cdn/files/220884/1080p.m3u8?in=unknown::ni::t\n"),
+    providerContext: makeCtx(() => ({
+      status: 200,
+      data: "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://cdn/files/220884/1080p.m3u8?in=unknown::ni::t\n",
+    })),
   });
   assert.equal(teaser.length, 0);
 
-  const removed = await streamMod.getStream({
-    link: "nmv2|hs|3",
+  const probeErr = await streamMod.getStream({
+    link: "nmv2|nf|3",
     type: "movie",
-    providerContext: makeCtx(
-      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://s35.example/1080p.m3u8?in=ok\n",
-      200,
-      "File Has been Removed.",
-    ),
+    providerContext: makeCtx(() => {
+      throw new Error("timeout");
+    }),
   });
-  assert.equal(removed.length, 0);
-
-  const forbidden = await streamMod.getStream({
-    link: "nmv2|nf|4",
-    type: "movie",
-    providerContext: makeCtx(
-      "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1000\nhttps://s22.example/1080p.m3u8?in=ok\n",
-      404,
-      "<h1>Only Valid Users Allowed. error: in</h1>",
-    ),
-  });
-  assert.equal(forbidden.length, 0);
+  assert.equal(probeErr.length, 1);
+  assert.equal(probeErr[0].headers.Referer, "https://net90.cc/");
+  assert.equal(probeErr[0].headers.Origin, "https://net90.cc");
 });
 
 test("netmirrorV2 getStream refreshes token when player.php returns in=unknown", async () => {

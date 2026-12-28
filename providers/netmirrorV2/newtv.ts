@@ -240,6 +240,21 @@ export function parseNewTvLink(rawLink: string): ParsedNewTvLink | null {
   return { ott, id, kind: "meta" };
 }
 
+function parseJsonObject(raw: any): any | null {
+  if (raw && typeof raw === "object") return raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.charAt(0) !== "{") return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export async function getNewTvToken(
   providerContext: ProviderContext,
   signal?: AbortSignal,
@@ -279,9 +294,10 @@ export async function getNewTvToken(
         timeout: DEFAULT_REQUEST_TIMEOUT_MS,
         signal,
       });
+      const body = parseJsonObject(res?.data);
       const token =
-        res?.data?.status === "ok" && res?.data?.usertoken
-          ? String(res.data.usertoken)
+        body?.status === "ok" && body?.usertoken
+          ? String(body.usertoken)
           : "";
       if (token) {
         const entry = { token, savedAt: Date.now() };
@@ -327,8 +343,8 @@ export async function fetchNewTvJson(
       timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       signal,
     });
-    const data = res?.data;
-    if (data && typeof data === "object" && data.status === "otp" && attempt === 0) {
+    const data = parseJsonObject(res?.data);
+    if (data && data.status === "otp" && attempt === 0) {
       continue;
     }
     return data ?? null;

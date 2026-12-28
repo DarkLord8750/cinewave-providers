@@ -7,7 +7,6 @@ import {
 import { throwProviderError } from "../providerErrors";
 import { ProviderContext, Stream } from "../types";
 import {
-  NEWTV_PLAYER_UA,
   NEWTV_REFERER,
   OTT_LABELS,
   fetchNewTvJson,
@@ -21,69 +20,43 @@ const SCRAPERS: EclipsiaScraperEntry[] = [
   { id: "netmirrorV2", name: "NetmirrorV2", run: runSoryn },
 ];
 
-const MASTER_FETCH_TIMEOUT_MS = 6000;
-const VARIANT_PROBE_TIMEOUT_MS = 5000;
+const MASTER_FETCH_TIMEOUT_MS = 5000;
 
 function extractOrigin(rawUrl: string | undefined): string {
   const candidate = String(rawUrl || "").trim();
-  if (/^https?:\/\//i.test(candidate)) {
-    try {
-      return new URL(candidate).origin;
-    } catch {
-      // Fallback below.
-    }
-  }
-  return NEWTV_REFERER;
+  const match = /^(https?:\/\/[^/?#]+)/i.exec(candidate);
+  return match ? match[1] : NEWTV_REFERER;
 }
 
-function buildPlaybackHeaders(rawReferer: string | undefined): Record<string, string> {
+function buildPlaybackHeaders(
+  rawReferer: string | undefined,
+): Record<string, string> {
   const origin = extractOrigin(rawReferer);
   return {
     Referer: `${origin}/`,
     Origin: origin,
-    "User-Agent": NEWTV_PLAYER_UA,
   };
 }
 
-function isInvalidMasterPlaylist(body: string): boolean {
+function isConfirmedBadMaster(body: string): boolean {
   const trimmed = body.trimStart();
-  if (!trimmed.startsWith("#EXTM3U")) return true;
-  if (!trimmed.includes("#EXT-X-STREAM-INF")) return true;
+  if (!trimmed) return false;
   if (trimmed.includes("/files/220884/")) return true;
   if (trimmed.includes("in=unknown")) return true;
   if (trimmed.includes("https:///files/")) return true;
-  return false;
-}
-
-function isInvalidMediaPlaylist(body: string): boolean {
-  const trimmed = body.trimStart();
-  if (!trimmed.startsWith("#EXTM3U")) return true;
-  if (/file has been removed|only valid users allowed/i.test(trimmed)) return true;
-  return false;
-}
-
-function extractFirstVariantUrl(masterBody: string, masterUrl: string): string | null {
-  const lines = masterBody.split(/\r?\n/);
-  for (const raw of lines) {
-    const line = raw.trim();
-    if (!line || line.startsWith("#")) continue;
-    try {
-      const full = new URL(line, masterUrl).toString();
-      if (/^https?:\/\//i.test(full)) return full;
-    } catch {
-      // Skip malformed line.
-    }
+  if (trimmed.startsWith("#EXTM3U") && !trimmed.includes("#EXT-X-STREAM-INF")) {
+    return true;
   }
-  return null;
+  return false;
 }
 
-async function validateAndNormalizeStreams(
+async function normalizeAndFilterStreams(
   streams: Stream[],
   axios: ProviderContext["axios"],
   signal?: AbortSignal,
 ): Promise<Stream[]> {
   const preloaded = new Map<string, string>();
-  const valid: Stream[] = [];
+  const kept: Stream[] = [];
 
   for (const rawStream of streams) {
     const url = String(rawStream.link || "").trim();
@@ -94,6 +67,9 @@ async function validateAndNormalizeStreams(
     const headers = buildPlaybackHeaders(rawReferer);
     const stream: Stream = { ...rawStream, link: url, headers };
 
+    // Best-effort check: only reject confirmed fake/empty manifests (220884,
+    // in=unknown, broken host, or empty #EXTM3U). Never drop streams on
+    // sandbox/network/timeout errors so players still receive valid links.
     try {
       const masterRes = await axios.get(url, {
         headers,
@@ -102,46 +78,24 @@ async function validateAndNormalizeStreams(
         signal,
         validateStatus: () => true,
       });
-      if (!masterRes || masterRes.status < 200 || masterRes.status >= 300) {
-        continue;
-      }
-      const masterBody =
-        typeof masterRes.data === "string"
-          ? masterRes.data
-          : String(masterRes.data || "");
-      if (isInvalidMasterPlaylist(masterBody)) {
-        continue;
-      }
-
-      const firstVariant = extractFirstVariantUrl(masterBody, url);
-      if (firstVariant) {
-        const variantRes = await axios.get(firstVariant, {
-          headers,
-          timeout: VARIANT_PROBE_TIMEOUT_MS,
-          responseType: "text",
-          signal,
-          validateStatus: () => true,
-        });
-        if (!variantRes || variantRes.status < 200 || variantRes.status >= 300) {
+      if (masterRes && masterRes.status >= 200 && masterRes.status < 300) {
+        const masterBody =
+          typeof masterRes.data === "string" ? masterRes.data : "";
+        if (masterBody && isConfirmedBadMaster(masterBody)) {
           continue;
         }
-        const variantBody =
-          typeof variantRes.data === "string"
-            ? variantRes.data
-            : String(variantRes.data || "");
-        if (isInvalidMediaPlaylist(variantBody)) {
-          continue;
+        if (masterBody.trimStart().startsWith("#EXTM3U")) {
+          preloaded.set(url, masterBody);
         }
       }
-
-      preloaded.set(url, masterBody);
-      valid.push(stream);
     } catch {
-      // Skip streams that fail manifest or variant validation.
+      // Keep the stream if the best-effort manifest check fails.
     }
+
+    kept.push(stream);
   }
 
-  return attachHlsDownloadOptions(valid, axios, signal, { preloaded });
+  return attachHlsDownloadOptions(kept, axios, signal, { preloaded });
 }
 
 export const getStream = async function ({
@@ -186,7 +140,6 @@ export const getStream = async function ({
       if (!player) return [];
 
       const videoLink = String(player.video_link || "").trim();
-
       const headers = buildPlaybackHeaders(player.referer);
       const candidate: Stream = {
         server: `NetMirror • ${OTT_LABELS[parsed.ott]}`,
@@ -195,7 +148,7 @@ export const getStream = async function ({
         quality: "auto",
         headers,
       };
-      return validateAndNormalizeStreams(
+      return normalizeAndFilterStreams(
         [candidate],
         providerContext.axios,
         signal,
@@ -212,7 +165,7 @@ export const getStream = async function ({
       signal,
       { concurrency: 1, perScraperTimeoutMs: 20000, isDownload },
     );
-    return validateAndNormalizeStreams(streams, providerContext.axios, signal);
+    return normalizeAndFilterStreams(streams, providerContext.axios, signal);
   } catch (err) {
     throwProviderError("NetmirrorV2", "stream", err);
   }
