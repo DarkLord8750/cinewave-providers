@@ -356,3 +356,71 @@ test("movieBoxV2 merged tab-operating parses BANNER, SUBJECTS_MOVIE, CUSTOM, cac
   assert.equal(page2.length, 1);
   assert.equal(page2[0].link, "mbv2|444");
 });
+
+test("movieBoxV2 drops 23s placeholder clip and honors signHeaderKey", async () => {
+  const streamMod = loadDist("dist/movieBoxV2/stream.js");
+  const ctx = {
+    axios: {
+      get: async (url) => {
+        if (url.includes("apig.inmoviebox.com")) {
+          return {
+            status: 200,
+            headers: { "x-user": JSON.stringify({ token: "guest_tok" }) },
+            data: {},
+          };
+        }
+        if (url.includes("/subject-api/play-info")) {
+          return {
+            status: 200,
+            headers: {},
+            data: {
+              data: {
+                streams: [
+                  {
+                    url: "https://macdn.aoneroom.com/other/2026/10/10/80da52722ee7de7a4303290af6783424.mp4",
+                    resolutions: "1080,720,480",
+                    size: "824720",
+                    duration: 23,
+                    format: "MP4",
+                  },
+                ],
+              },
+            },
+          };
+        }
+        if (url.includes("/wefeed-h5api-bff/subject/play")) {
+          return {
+            status: 200,
+            headers: {},
+            data: {
+              data: {
+                streams: [
+                  {
+                    url: "https://cdn.example/real_movie.mp4",
+                    resolutions: "1080",
+                    size: "1200000000",
+                    duration: 7200,
+                    format: "MP4",
+                    signHeaderKey: "X-MB-Token",
+                    signCookie: "sig123",
+                  },
+                ],
+              },
+            },
+          };
+        }
+        return { status: 404, headers: {}, data: {} };
+      },
+      post: async () => ({ status: 404, headers: {}, data: {} }),
+    },
+  };
+
+  const streams = await streamMod.getStream({
+    link: JSON.stringify({ subjectId: "123", season: 0, episode: 0, detailPath: "", dubs: [{ id: "123", label: "Original" }] }),
+    type: "movie",
+    providerContext: ctx,
+  });
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].link, "https://cdn.example/real_movie.mp4");
+  assert.equal(streams[0].headers["X-MB-Token"], "sig123");
+});

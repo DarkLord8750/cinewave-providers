@@ -167,3 +167,27 @@ test("pikashowV1 parses catalog and videoUrl/headerStr cleanly", async () => {
   assert.equal(streams[0].headers.Referer, "https://ref.example/");
   assert.equal(streams[0].headers["User-Agent"], "TestUA/1.0");
 });
+
+test("cncverseV3 never opens WebView dialog on Cloudflare challenge (matches CloudStream silent mode)", async () => {
+  const dir = loadDist("cncverseV3");
+  const { getMeta } = require(path.join(dir, "meta.js"));
+  const settings = require(path.join(dir, "settings.js"));
+  assert.equal(typeof settings.getSettingsSchema, "function");
+  assert.equal(typeof settings.onSettingsAction, "function");
+
+  let webViewCalls = 0;
+  const ctx = makeCtx(() => ({
+    status: 403,
+    headers: {},
+    data: "<html><title>Just a moment...</title>__cf_chl</html>",
+  }));
+  ctx.openWebView = async () => {
+    webViewCalls++;
+    throw new Error("Should not call openWebView");
+  };
+
+  await assert.rejects(() =>
+    getMeta({ link: "cncv3|nf|12345", providerContext: ctx }),
+  );
+  assert.equal(webViewCalls, 0);
+});

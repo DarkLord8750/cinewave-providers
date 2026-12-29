@@ -3,8 +3,11 @@ import {
   NetMirrorOtt,
   netMirrorGetPosts,
   netMirrorSearch,
+  setNetMirrorWebViewEnabled,
 } from "../netMirrorCommon";
 import { Post, ProviderContext } from "../types";
+
+setNetMirrorWebViewEnabled(false);
 
 export function encodeMobileLink(prefix: NetMirrorOtt, rawLink: string): string {
   const ott = prefix || "nf";

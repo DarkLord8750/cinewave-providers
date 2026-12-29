@@ -94,6 +94,16 @@ function mapCaptions(data: any): TextTracks | undefined {
   return subs.length > 0 ? subs : undefined;
 }
 
+function isPlaceholderStream(item: any, url: string): boolean {
+  if (url.includes("80da52722ee7de7a4303290af6783424.mp4")) return true;
+  const dur = Number(item?.duration);
+  const size = Number(item?.size);
+  if (Number.isFinite(dur) && dur > 0 && dur <= 30 && Number.isFinite(size) && size > 0 && size <= 1500000) {
+    return true;
+  }
+  return false;
+}
+
 function pushMediaItems(
   out: Stream[],
   seen: Set<string>,
@@ -111,6 +121,7 @@ function pushMediaItems(
   for (const item of buckets) {
     const url = String(item?.url || item?.playUrl || "").trim();
     if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
+    if (isPlaceholderStream(item, url)) continue;
     seen.add(url);
     const type = inferStreamType(item, url);
     const quality = parseQuality(item, url);
@@ -124,8 +135,13 @@ function pushMediaItems(
         : typeof data?.signCookie === "string" && data.signCookie.trim()
           ? data.signCookie.trim()
           : "";
+    const signHeaderKey =
+      typeof item?.signHeaderKey === "string" &&
+      /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/.test(item.signHeaderKey)
+        ? item.signHeaderKey
+        : "";
     if (signCookie) {
-      headers["Cookie"] = signCookie;
+      headers[signHeaderKey || "Cookie"] = signCookie;
     }
     const labelParts = ["MovieBox V2"];
     if (dubLabel) labelParts.push(dubLabel);
@@ -181,17 +197,18 @@ export const getStream = async function ({
       }),
     );
 
-    // Fallback: Web H5 API if Mobile BFF returned no streams and detailPath is available.
-    if (streams.length === 0 && payload.detailPath) {
+    // Fallback: Web H5 API if Mobile BFF returned no real streams.
+    if (streams.length === 0) {
       const sites = await getWebPlayerSites(providerContext, signal);
       for (const site of sites) {
         try {
-          const apiUrl = `${site}/wefeed-h5-bff/web/subject/play?subjectId=${encodeURIComponent(payload.subjectId)}&se=${payload.season}&ep=${payload.episode}&detailPath=${encodeURIComponent(payload.detailPath)}&streamSignType=1&supportCodecs%5Bhevc%5D=1&supportCodecs%5Bh264%5D=1`;
+          const dp = payload.detailPath || "";
+          const apiUrl = `${site}/wefeed-h5api-bff/subject/play?subjectId=${encodeURIComponent(payload.subjectId)}&se=${payload.season}&ep=${payload.episode}&detailPath=${encodeURIComponent(dp)}`;
           const res = await providerContext.axios.get(apiUrl, {
             headers: {
               "User-Agent": MBV2_WEB_UA,
               Accept: "application/json",
-              Referer: `${site}/spa/videoPlayPage/movies/${payload.detailPath}?id=${payload.subjectId}&type=/movie/detail&detailSe=${payload.season}&detailEp=${payload.episode}&lang=en`,
+              Referer: `${site}/spa/videoPlayPage/movies/${dp || payload.subjectId}?id=${payload.subjectId}&type=/movie/detail&detailSe=${payload.season}&detailEp=${payload.episode}&lang=en`,
             },
             timeout: 8000,
             signal,

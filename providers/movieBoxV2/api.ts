@@ -276,7 +276,7 @@ export async function getWebPlayerSites(
   if (!memoryWebSite) {
     try {
       const res = await providerContext.axios.get(
-        `${MBV2_H5_API}/wefeed-h5-bff/web/media-player/get-domain?host=moviebox.ph`,
+        `${MBV2_H5_API}/wefeed-h5api-bff/media-player/get-domain?host=moviebox.ph`,
         {
           headers: {
             "User-Agent": MBV2_WEB_UA,

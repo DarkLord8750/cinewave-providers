@@ -1,6 +1,8 @@
-import { netMirrorGetMeta } from "../netMirrorCommon";
+import { netMirrorGetMeta, setNetMirrorWebViewEnabled } from "../netMirrorCommon";
 import { Info, ProviderContext } from "../types";
 import { decodeMobileLink, encodeMobileLink } from "./posts";
+
+setNetMirrorWebViewEnabled(false);
 
 export const getMeta = async function ({
   link,

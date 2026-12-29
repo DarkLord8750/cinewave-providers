@@ -713,7 +713,7 @@
   {
     "display_name": "MovieBox V2",
     "value": "movieBoxV2",
-    "version": "1.1",
+    "version": "1.2",
     "icon": "https://github.com/NivinCNC/CNCVerse-Cloud-Stream-Extension/raw/refs/heads/master/Logos/MovieBoxProvider/icon.png",
     "type": "india",
     "disabled": false,
@@ -722,10 +722,11 @@
   {
     "display_name": "CNCVerse V3",
     "value": "cncverseV3",
-    "version": "1.0",
+    "version": "1.1",
     "icon": "https://github.com/NivinCNC/CNCVerse-Cloud-Stream-Extension/raw/refs/heads/master/Logos/CNC%20Verse%20Mobile/logo.jpeg",
     "type": "global",
     "disabled": false,
+    "hasSettings": true,
     "moduleVersionHeader": true
   },
   {

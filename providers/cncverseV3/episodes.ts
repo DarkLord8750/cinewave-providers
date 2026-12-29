@@ -1,6 +1,8 @@
-import { netMirrorGetEpisodes } from "../netMirrorCommon";
+import { netMirrorGetEpisodes, setNetMirrorWebViewEnabled } from "../netMirrorCommon";
 import { EpisodeLink, ProviderContext } from "../types";
 import { decodeMobileLink, encodeMobileLink } from "./posts";
+
+setNetMirrorWebViewEnabled(false);
 
 export const getEpisodes = async function ({
   url,
