@@ -9,16 +9,33 @@ const SKIP_MINIFY = process.env.SKIP_MINIFY === "true";
 // Optional CLI filter: `node build-bundled.js hdplay4u autoEmbed` builds only those providers.
 const requestedProviders = new Set(process.argv.slice(2).filter(Boolean));
 const providersDir = path.join(__dirname, "providers");
-const providerDirs = fs
-  .readdirSync(providersDir, { withFileTypes: true })
-  .filter(
-    (dirent) =>
-      dirent.isDirectory() &&
-      !dirent.name.startsWith(".") &&
-      dirent.name !== "extractors" &&
-      (requestedProviders.size === 0 || requestedProviders.has(dirent.name)),
-  )
-  .map((dirent) => dirent.name);
+const nsfwProvidersDir = path.join(__dirname, "provider-nsfw");
+const readProviderEntries = (baseDir) =>
+  fs.existsSync(baseDir)
+    ? fs
+        .readdirSync(baseDir, { withFileTypes: true })
+        .filter(
+          (dirent) =>
+            dirent.isDirectory() &&
+            !dirent.name.startsWith(".") &&
+            dirent.name !== "extractors" &&
+            (requestedProviders.size === 0 || requestedProviders.has(dirent.name)),
+        )
+        .map((dirent) => ({ name: dirent.name, dir: baseDir }))
+    : [];
+const providerEntries = [
+  ...readProviderEntries(providersDir),
+  ...readProviderEntries(nsfwProvidersDir),
+];
+const seenNames = new Set();
+for (const entry of providerEntries) {
+  if (seenNames.has(entry.name)) {
+    throw new Error(`Duplicate provider folder in providers/ and provider-nsfw/: ${entry.name}`);
+  }
+  seenNames.add(entry.name);
+}
+const providerDirs = providerEntries.map((entry) => entry.name);
+const providerDirMap = new Map(providerEntries.map((entry) => [entry.name, entry.dir]));
 if (requestedProviders.size > 0 && providerDirs.length === 0) {
   throw new Error(`No matching providers found for: ${[...requestedProviders].join(", ")}`);
 }
@@ -41,7 +58,7 @@ const providerHeaders = new Map(providerDirs.map(name => [
 console.log(`Found ${providerDirs.length} providers to build`);
 
 async function buildProvider(providerName) {
-  const providerPath = path.join(providersDir, providerName);
+  const providerPath = path.join(providerDirMap.get(providerName) || providersDir, providerName);
   const distPath = path.join(__dirname, "dist", providerName);
 
   // Create dist directory

@@ -5,7 +5,7 @@ const vm = require("node:vm");
 
 function loadRequestModule() {
   const code = buildSync({
-    entryPoints: ["providers/missav/request.ts"],
+    entryPoints: ["provider-nsfw/missav/request.ts"],
     bundle: true,
     platform: "node",
     format: "cjs",

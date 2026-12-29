@@ -38,13 +38,13 @@ function loadModule(entryPoint) {
 }
 
 test("eporner calcHash converts 32-char hex into four base36 chunks", () => {
-  const { calcHash } = loadModule("providers/eporner/stream.ts");
+  const { calcHash } = loadModule("provider-nsfw/eporner/stream.ts");
   assert.equal(calcHash("0000000a0000000b0000002300000024"), "abz10");
   assert.equal(calcHash("invalid"), "");
 });
 
 test("eporner getPosts and getSearchPosts parse API v2, deduplicate, and handle empty responses", async () => {
-  const { getPosts, getSearchPosts } = loadModule("providers/eporner/posts.ts");
+  const { getPosts, getSearchPosts } = loadModule("provider-nsfw/eporner/posts.ts");
   const seenUrls = [];
   const ctx = {
     commonHeaders: { "User-Agent": "TestUA/1.0" },
@@ -118,7 +118,7 @@ test("eporner getPosts and getSearchPosts parse API v2, deduplicate, and handle 
 });
 
 test("eporner getMeta uses API v2 id lookup and falls back to HTML meta tags", async () => {
-  const { getMeta } = loadModule("providers/eporner/meta.ts");
+  const { getMeta } = loadModule("provider-nsfw/eporner/meta.ts");
   const ctxApi = {
     cheerio,
     commonHeaders: { "User-Agent": "TestUA/1.0" },
@@ -186,7 +186,7 @@ test("eporner getMeta uses API v2 id lookup and falls back to HTML meta tags", a
 });
 
 test("eporner getStream resolves XHR sources, prefers H.264 over AV1, and honors isDownload", async () => {
-  const { getStream, calcHash } = loadModule("providers/eporner/stream.ts");
+  const { getStream, calcHash } = loadModule("provider-nsfw/eporner/stream.ts");
   const rawHash = "0000000a0000000b0000002300000024";
   const expectedHash = calcHash(rawHash);
   const seenUrls = [];
@@ -269,7 +269,7 @@ test("eporner getStream resolves XHR sources, prefers H.264 over AV1, and honors
 });
 
 test("eporner getStream reports Cloudflare challenge without bypassing", async () => {
-  const { getStream } = loadModule("providers/eporner/stream.ts");
+  const { getStream } = loadModule("provider-nsfw/eporner/stream.ts");
   const ctx = {
     commonHeaders: { "User-Agent": "TestUA/1.0" },
     axios: {

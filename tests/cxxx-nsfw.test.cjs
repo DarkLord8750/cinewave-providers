@@ -109,7 +109,7 @@ test("all 87 built CXXX NSFW providers load in strict sandbox without Node globa
 });
 
 test("cxxxCommon helpers resolve URLs, detect Cloudflare, unpack p,a,c,k,e,d, and dedupe streams", () => {
-  const common = loadTs("providers/cxxxCommon.ts");
+  const common = loadTs("provider-nsfw/cxxxCommon.ts");
   assert.equal(common.absUrl("//cdn.example/a.jpg", "https://site.test/x"), "https://cdn.example/a.jpg");
   assert.equal(common.absUrl("/v/1", "https://site.test/a/b"), "https://site.test/v/1");
   assert.equal(common.absUrl("javascript:alert(1)", "https://site.test/"), "");
@@ -128,7 +128,7 @@ test("cxxxCommon helpers resolve URLs, detect Cloudflare, unpack p,a,c,k,e,d, an
 });
 
 test("cxxxEmbeds extracts direct, Mixdrop, and Streamtape streams with injected axios", async () => {
-  const embeds = loadTs("providers/extractors/cxxxEmbeds.ts");
+  const embeds = loadTs("provider-nsfw/extractors/cxxxEmbeds.ts");
   const ctx = {
     cheerio: require("cheerio"),
     axios: {

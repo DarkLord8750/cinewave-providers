@@ -2,13 +2,13 @@
   "compilerOptions": {
     "target": "es2015",
     "module": "commonjs",
-    "rootDir": "./providers",
+    "rootDir": ".",
     "outDir": "./dist",
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["providers/**/*"],
+  "include": ["providers/**/*", "provider-nsfw/**/*"],
   "exclude": ["node_modules", "dist"]
 }

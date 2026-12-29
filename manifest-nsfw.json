@@ -2,6 +2,7 @@
   {
     "type": "source",
     "name": "Zenda-Cross (NSFW)",
+    "sourceDir": "provider-nsfw",
     "disabled": true
   },
   {

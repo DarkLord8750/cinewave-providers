@@ -31,10 +31,11 @@ function checkProvider(id) {
   assert(Array.isArray(caps) && caps.length && caps.every((c) => known.includes(c)),
     "Expected a nonempty list of known capabilities");
 
-  for (const dir of ["providers", "dist"]) {
+  const sourceRoot = fileName === "manifest-nsfw.json" ? "provider-nsfw" : "providers";
+  for (const dir of [sourceRoot, "dist"]) {
     assert(fs.readdirSync(dir).includes(id), `Missing ${dir}/${id} (check casing)`);
   }
-  const sources = fs.readdirSync(path.join("providers", id));
+  const sources = fs.readdirSync(path.join(sourceRoot, id));
   const output = path.resolve("dist", id);
   const bundles = fs.readdirSync(output);
   const modules = new Map();
