@@ -713,7 +713,7 @@
   {
     "display_name": "MovieBox V2",
     "value": "movieBoxV2",
-    "version": "1.4",
+    "version": "1.5",
     "icon": "https://github.com/NivinCNC/CNCVerse-Cloud-Stream-Extension/raw/refs/heads/master/Logos/MovieBoxProvider/icon.png",
     "type": "india",
     "disabled": false,

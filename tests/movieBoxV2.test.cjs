@@ -234,15 +234,24 @@ test("movieBoxV2 getPosts, getSearchPosts, getMeta, and getStream handle ranking
   assert.equal(info.linkList[0].directLinks.length, 3);
   assert.deepEqual(Array.from(info.cast), ["Actor A"]);
 
-  const streams = await streamMod.getStream({
+  const origStreams = await streamMod.getStream({
     link: info.linkList[0].directLinks[0].link,
     type: "series",
     providerContext: ctx,
   });
-  assert.equal(streams.length, 2);
-  assert.equal(streams[0].quality, "1080");
-  assert.ok(streams[0].server.includes("Hindi dub"));
-  assert.equal(streams[0].headers.Cookie, "CloudFront-Policy=abc;");
+  assert.equal(origStreams.length, 1);
+  assert.equal(origStreams[0].quality, "720");
+  assert.ok(origStreams[0].server.includes("Original Audio"));
+
+  const hindiStreams = await streamMod.getStream({
+    link: info.linkList[1].directLinks[0].link,
+    type: "series",
+    providerContext: ctx,
+  });
+  assert.equal(hindiStreams.length, 1);
+  assert.equal(hindiStreams[0].quality, "1080");
+  assert.ok(hindiStreams[0].server.includes("Hindi dub"));
+  assert.equal(hindiStreams[0].headers.Cookie, "CloudFront-Policy=abc;");
 });
 
 test("movieBoxV2 merged tab-operating parses BANNER, SUBJECTS_MOVIE, CUSTOM, caches, and paginates", async () => {

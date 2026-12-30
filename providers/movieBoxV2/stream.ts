@@ -160,12 +160,42 @@ function mapCaptions(data: any): TextTracks | undefined {
 
 function isPlaceholderStream(item: any, url: string): boolean {
   if (url.includes("80da52722ee7de7a4303290af6783424.mp4")) return true;
+  if (/\/preview\//i.test(url)) return true;
   const dur = Number(item?.duration);
+  if (Number.isFinite(dur) && dur >= 1 && dur < 300) return true;
   const size = Number(item?.size);
   if (Number.isFinite(dur) && dur > 0 && dur <= 30 && Number.isFinite(size) && size > 0 && size <= 1500000) {
     return true;
   }
   return false;
+}
+
+function pushResourceItems(
+  out: Stream[],
+  seen: Set<string>,
+  data: any,
+  dubLabel: string,
+): void {
+  const list = Array.isArray(data?.list) ? data.list : [];
+  for (const item of list) {
+    const url = String(item?.resourceLink || "").trim();
+    if (!/^https?:\/\//i.test(url) || seen.has(url)) continue;
+    if (isPlaceholderStream(item, url)) continue;
+    seen.add(url);
+    const type = inferStreamType(item, url);
+    const quality = parseQuality(item, url);
+    const labelParts = ["MovieBox V2"];
+    if (dubLabel) labelParts.push(dubLabel);
+    if (quality !== "auto") labelParts.push(`${quality}p`);
+    if (type !== "mp4") labelParts.push(type.toUpperCase());
+    out.push({
+      server: labelParts.join(" • "),
+      link: url,
+      type,
+      quality,
+      headers: { "User-Agent": MBV2_PLAY_UA },
+    });
+  }
 }
 
 function pushMediaItems(
@@ -242,22 +272,41 @@ export const getStream = async function ({
     const streams: Stream[] = [];
     const seen = new Set<string>();
 
-    // Primary: Mobile BFF play-info for every available audio dub (max 4 concurrent).
-    const dubs = payload.dubs.slice(0, 4);
+    // Primary: Mobile BFF play-info/v2 + resource/v2 (matching MovieBoxProvider v58).
+    // When the user explicitly picked a dub in meta.ts, query that dub first.
+    const dubs = payload.selectedDubId
+      ? payload.dubs.filter((d) => d.id === payload.selectedDubId).slice(0, 1)
+      : payload.dubs.slice(0, 4);
     await Promise.all(
       dubs.map(async (dub) => {
-        try {
-          const url = `${MBV2_API_BASE}/wefeed-mobile-bff/subject-api/play-info?subjectId=${encodeURIComponent(dub.id)}&se=${payload.season}&ep=${payload.episode}`;
-          const data = await mbv2Get(providerContext, url, {
-            signal,
-            playMode: true,
-          });
-          if (data) {
-            pushMediaItems(streams, seen, data, dub.label, false);
-          }
-        } catch {
-          // Continue with remaining dubs / web fallback.
-        }
+        const q = `subjectId=${encodeURIComponent(dub.id)}&se=${payload.season}&ep=${payload.episode}`;
+        const tasks: Promise<void>[] = [
+          (async () => {
+            try {
+              const data = await mbv2Get(
+                providerContext,
+                `${MBV2_API_BASE}/wefeed-mobile-bff/subject-api/play-info/v2?${q}`,
+                { signal, playMode: true },
+              );
+              if (data) pushMediaItems(streams, seen, data, dub.label, false);
+            } catch {
+              // Continue with resource/v2 and fallbacks.
+            }
+          })(),
+          ...([1080, 720, 480] as const).map(async (res) => {
+            try {
+              const data = await mbv2Get(
+                providerContext,
+                `${MBV2_API_BASE}/wefeed-mobile-bff/subject-api/resource/v2?${q}&resolution=${res}&page=1&perPage=20`,
+                { signal, playMode: true },
+              );
+              if (data) pushResourceItems(streams, seen, data, dub.label);
+            } catch {
+              // Ignore individual resolution failures.
+            }
+          }),
+        ];
+        await Promise.all(tasks);
       }),
     );
 
@@ -410,7 +459,7 @@ export const getStream = async function ({
       for (const site of sites) {
         try {
           const dp = payload.detailPath || "";
-          const apiUrl = `${site}/wefeed-h5api-bff/subject/play?subjectId=${encodeURIComponent(payload.subjectId)}&se=${payload.season}&ep=${payload.episode}&detailPath=${encodeURIComponent(dp)}`;
+          const apiUrl = `${site}/wefeed-h5api-bff/subject/play?subjectId=${encodeURIComponent(payload.subjectId)}&se=${payload.season}&ep=${payload.episode}&detailPath=${encodeURIComponent(dp)}&streamSignType=1&supportCodecs%5Bhevc%5D=1&supportCodecs%5Bh264%5D=1`;
           const res = await providerContext.axios.get(apiUrl, {
             headers: {
               "User-Agent": MBV2_WEB_UA,
