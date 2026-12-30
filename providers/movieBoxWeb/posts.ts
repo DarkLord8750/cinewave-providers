@@ -78,7 +78,7 @@ function collectSubjectPreviews(value: unknown): Map<string, SubjectPreview> {
   return subjects;
 }
 
-const DETAIL_PREFIXES = ["/moviesDetail/", "/movies/"];
+const DETAIL_PREFIXES = ["/moviesDetail/", "/movies/", "/detail/"];
 
 function extractDetailPath(href: string): string | undefined {
   for (const prefix of DETAIL_PREFIXES) {
@@ -117,7 +117,7 @@ async function fetchPosts(
   const posts: Post[] = [];
   const seen = new Set<string>();
 
-  $('a[href^="/moviesDetail/"], a[href^="/movies/"]').each((_, element) => {
+  $('a[href^="/moviesDetail/"], a[href^="/movies/"], a[href^="/detail/"]').each((_, element) => {
     const card = $(element);
     const href = card.attr("href") || "";
     const slug = extractDetailPath(href);

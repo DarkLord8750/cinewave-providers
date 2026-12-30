@@ -1,6 +1,10 @@
 import { attachHlsDownloadOptions } from "../hlsDownloadOptions";
 import { throwProviderError } from "../providerErrors";
 import { ProviderContext, Stream, TextTracks } from "../types";
+import { getSearchPosts as getWebSearchPosts } from "../movieBoxWeb/posts";
+import { getMeta as getWebMeta } from "../movieBoxWeb/meta";
+import { getEpisodes as getWebEpisodes } from "../movieBoxWeb/episodes";
+import { getStream as getWebStream } from "../movieBoxWeb/stream";
 import {
   MBV2_API_BASE,
   MBV2_PLAY_UA,
@@ -11,6 +15,7 @@ import {
 
 interface StreamPayload {
   subjectId: string;
+  title: string;
   season: number;
   episode: number;
   detailPath: string;
@@ -33,6 +38,7 @@ function parseStreamLink(raw: string): StreamPayload | null {
           : [{ id: subjectId, label: "Original" }];
       return {
         subjectId,
+        title: String(obj.title || "").trim(),
         season: Number(obj.season) || 0,
         episode: Number(obj.episode) || 0,
         detailPath: String(obj.detailPath || ""),
@@ -45,6 +51,7 @@ function parseStreamLink(raw: string): StreamPayload | null {
   if (/^\d+$/.test(s)) {
     return {
       subjectId: s,
+      title: "",
       season: 0,
       episode: 0,
       detailPath: "",
@@ -196,6 +203,87 @@ export const getStream = async function ({
         }
       }),
     );
+
+    // Primary full-length fallback: reuse MovieBox Web Play V2 (encrypted H5 API with real detailPath slug)
+    // whenever Mobile BFF only returns the 23s placeholder clip or empty streams.
+    if (streams.length === 0 && payload.title) {
+      try {
+        const cleanQuery = payload.title
+          .replace(/\[[^\]]*\]/g, "")
+          .replace(/\s+/g, " ")
+          .trim();
+        const searchHits = await getWebSearchPosts({
+          searchQuery: cleanQuery || payload.title,
+          page: 1,
+          providerValue: "movieBoxWeb",
+          signal: signal as AbortSignal,
+          providerContext,
+        });
+        const normTarget = cleanQuery.toLowerCase();
+        const match =
+          searchHits.find((h) => h.title.toLowerCase().includes(normTarget)) ||
+          searchHits[0];
+        if (match?.link) {
+          const webMeta = await getWebMeta({
+            link: match.link,
+            providerContext,
+          });
+          let targetLink = "";
+          let targetType = webMeta.type || "movie";
+          if (payload.season > 0 && payload.episode > 0) {
+            const seasonGroup =
+              webMeta.linkList.find((g) => {
+                const m = /season\s*(\d+)/i.exec(g.title || "");
+                return m && Number(m[1]) === payload.season;
+              }) || webMeta.linkList[0];
+            if (seasonGroup?.episodesLink) {
+              const eps = await getWebEpisodes({
+                url: seasonGroup.episodesLink,
+                providerContext,
+              });
+              const ep =
+                eps.find((e) => {
+                  const m = /episode\s*(\d+)|e(\d+)/i.exec(e.title || "");
+                  return m && Number(m[1] || m[2]) === payload.episode;
+                }) || eps[payload.episode - 1] || eps[0];
+              targetLink = ep?.link || "";
+              targetType = "series";
+            } else if (seasonGroup?.directLinks?.length) {
+              const dl =
+                seasonGroup.directLinks[payload.episode - 1] ||
+                seasonGroup.directLinks[0];
+              targetLink = dl?.link || "";
+              targetType = dl?.type || "series";
+            }
+          } else {
+            const dl = webMeta.linkList[0]?.directLinks?.[0];
+            targetLink = dl?.link || "";
+            targetType = dl?.type || "movie";
+          }
+          if (targetLink) {
+            const webStreams = await getWebStream({
+              link: targetLink,
+              type: targetType,
+              signal: signal as AbortSignal,
+              providerContext,
+              isDownload,
+            });
+            for (const ws of webStreams) {
+              if (!ws?.link || seen.has(ws.link)) continue;
+              seen.add(ws.link);
+              streams.push({
+                ...ws,
+                server: ws.server.startsWith("MovieBox")
+                  ? ws.server
+                  : `MovieBox V2 • ${ws.server}`,
+              });
+            }
+          }
+        }
+      } catch {
+        // Fall through to legacy H5 fallback below.
+      }
+    }
 
     // Fallback: Web H5 API if Mobile BFF returned no real streams.
     if (streams.length === 0) {

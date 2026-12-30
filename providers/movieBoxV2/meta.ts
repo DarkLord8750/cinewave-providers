@@ -13,6 +13,7 @@ function extractSubjectId(raw: string): string {
 
 function makeStreamLink(
   subjectId: string,
+  title: string,
   season: number,
   episode: number,
   detailPath: string,
@@ -21,6 +22,7 @@ function makeStreamLink(
   return JSON.stringify({
     provider: "movieBoxV2",
     subjectId,
+    title,
     season,
     episode,
     detailPath,
@@ -99,7 +101,7 @@ export const getMeta = async function ({
         directLinks: [
           {
             title: "Play",
-            link: makeStreamLink(subjectId, 0, 0, detailPath, dubs),
+            link: makeStreamLink(subjectId, title, 0, 0, detailPath, dubs),
             type: "movie",
           },
         ],
@@ -123,7 +125,7 @@ export const getMeta = async function ({
             title: `Episode ${ep}`,
             seasonNumber: se,
             episodeNumber: ep,
-            link: makeStreamLink(subjectId, se, ep, detailPath, dubs),
+            link: makeStreamLink(subjectId, title, se, ep, detailPath, dubs),
             type: "series" as const,
           };
         });
@@ -142,7 +144,7 @@ export const getMeta = async function ({
               title: "Episode 1",
               seasonNumber: 1,
               episodeNumber: 1,
-              link: makeStreamLink(subjectId, 1, 1, detailPath, dubs),
+              link: makeStreamLink(subjectId, title, 1, 1, detailPath, dubs),
               type: "series",
             },
           ],

@@ -324,21 +324,38 @@ function aes256GcmDecryptJs(
   return plain;
 }
 
-// --- Pure JS P-256 ECDH fallback (BigInt without 'n' literals for esbuild ES2015) ---
-const BI = BigInt;
-const P256_P = BI("0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff");
-const P256_N = BI("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551");
-const P256_GX = BI("0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296");
-const P256_GY = BI("0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5");
-const ZERO = BI(0), ONE = BI(1), TWO = BI(2), THREE = BI(3), FOUR = BI(4), EIGHT = BI(8);
+// --- Pure JS P-256 ECDH fallback (lazy BigInt init so load never crashes when BigInt is absent) ---
+function p256Constants() {
+  const BI = BigInt;
+  return {
+    P: BI("0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff"),
+    N: BI("0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551"),
+    GX: BI("0x6b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296"),
+    GY: BI("0x4fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5"),
+    ZERO: BI(0),
+    ONE: BI(1),
+    TWO: BI(2),
+    THREE: BI(3),
+    FOUR: BI(4),
+    EIGHT: BI(8),
+  };
+}
+type P256Const = ReturnType<typeof p256Constants>;
+let _p256: P256Const | null = null;
+function getP256(): P256Const {
+  if (!_p256) _p256 = p256Constants();
+  return _p256;
+}
 
 function modP(a: bigint): bigint {
-  const r = a % P256_P;
-  return r < ZERO ? r + P256_P : r;
+  const { P, ZERO } = getP256();
+  const r = a % P;
+  return r < ZERO ? r + P : r;
 }
 
 function modInv(a: bigint): bigint {
-  let lm = ONE, hm = ZERO, low = modP(a), high = P256_P;
+  const { P, ZERO, ONE } = getP256();
+  let lm = ONE, hm = ZERO, low = modP(a), high = P;
   while (low > ONE) {
     const r = high / low;
     const nm = hm - lm * r;
@@ -351,6 +368,7 @@ function modInv(a: bigint): bigint {
 type JacPt = [bigint, bigint, bigint];
 
 function jacDouble([x, y, z]: JacPt): JacPt {
+  const { ZERO, ONE, TWO, THREE, FOUR, EIGHT } = getP256();
   if (y === ZERO || z === ZERO) return [ONE, ONE, ZERO];
   const s = modP(FOUR * x * y * y);
   const m = modP(THREE * (x - z * z) * (x + z * z));
@@ -361,6 +379,7 @@ function jacDouble([x, y, z]: JacPt): JacPt {
 }
 
 function jacAdd(p1: JacPt, p2: JacPt): JacPt {
+  const { ZERO, ONE, TWO, FOUR } = getP256();
   if (p1[2] === ZERO) return p2;
   if (p2[2] === ZERO) return p1;
   const z1z1 = modP(p1[2] * p1[2]);
@@ -382,6 +401,7 @@ function jacAdd(p1: JacPt, p2: JacPt): JacPt {
 }
 
 function jacMul(k: bigint, pt: JacPt): JacPt {
+  const { ZERO, ONE } = getP256();
   let acc: JacPt = [ONE, ONE, ZERO];
   let cur: JacPt = pt;
   let s = k;
@@ -396,7 +416,7 @@ function jacMul(k: bigint, pt: JacPt): JacPt {
 function bytesToBigInt(b: Uint8Array): bigint {
   let hex = "0x";
   for (let i = 0; i < b.length; i++) hex += b[i].toString(16).padStart(2, "0");
-  return BI(hex);
+  return BigInt(hex);
 }
 
 function bigIntToBytes32(n: bigint): Uint8Array {
@@ -457,7 +477,7 @@ async function negotiateSession(
 
   let clientPubB64u: string;
   let subtlePrivateKey: CryptoKey | null = null;
-  let jsPrivKey: bigint = ZERO;
+  let jsPrivKey: bigint | null = null;
 
   if (subtle) {
     const kp = await subtle.generateKey(
@@ -469,8 +489,10 @@ async function negotiateSession(
     const rawPub = await subtle.exportKey("raw", kp.publicKey);
     clientPubB64u = b64uEncode(new Uint8Array(rawPub));
   } else {
-    jsPrivKey = (bytesToBigInt(randomBytes(32)) % (P256_N - ONE)) + ONE;
-    const [jx, jy, jz] = jacMul(jsPrivKey, [P256_GX, P256_GY, ONE]);
+    if (typeof BigInt !== "function") return null;
+    const { N, GX, GY, ONE } = getP256();
+    jsPrivKey = (bytesToBigInt(randomBytes(32)) % (N - ONE)) + ONE;
+    const [jx, jy, jz] = jacMul(jsPrivKey, [GX, GY, ONE]);
     const zi = modInv(jz);
     const zi2 = modP(zi * zi);
     const ax = modP(jx * zi2);
@@ -557,6 +579,8 @@ async function negotiateSession(
     };
   }
 
+  if (jsPrivKey === null) return null;
+  const { ONE } = getP256();
   const sx = bytesToBigInt(serverPubBytes.subarray(1, 33));
   const sy = bytesToBigInt(serverPubBytes.subarray(33, 65));
   const [rx, , rz] = jacMul(jsPrivKey, [sx, sy, ONE]);

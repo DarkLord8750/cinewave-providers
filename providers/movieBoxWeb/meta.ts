@@ -71,15 +71,25 @@ export const getMeta = async function ({
 }): Promise<Info> {
   try {
     const baseUrl = await getProviderBaseUrl();
-    const pageUrl = absoluteUrl(baseUrl, `/moviesDetail/${detailPath(link)}`);
-    const response = await providerContext.axios.get(pageUrl, {
-      headers: {
-        "User-Agent": providerContext.commonHeaders?.["User-Agent"] || "Mozilla/5.0",
-        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      },
+    const slug = detailPath(link);
+    const reqHeaders = {
+      "User-Agent": providerContext.commonHeaders?.["User-Agent"] || "Mozilla/5.0",
+      Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+    };
+    let pageUrl = absoluteUrl(baseUrl, `/moviesDetail/${slug}`);
+    let response = await providerContext.axios.get(pageUrl, {
+      headers: reqHeaders,
       timeout: DEFAULT_REQUEST_TIMEOUT_MS,
       validateStatus: () => true,
     });
+    if (!response || response.status === 404) {
+      pageUrl = absoluteUrl(baseUrl, `/detail/${slug}`);
+      response = await providerContext.axios.get(pageUrl, {
+        headers: reqHeaders,
+        timeout: DEFAULT_REQUEST_TIMEOUT_MS,
+        validateStatus: () => true,
+      });
+    }
     if (!response || response.status < 200 || response.status >= 300) {
       throw new Error(
         `HTTP ${response?.status || "no response"} | URL ${pageUrl}`,
