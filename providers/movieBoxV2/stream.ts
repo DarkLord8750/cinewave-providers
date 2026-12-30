@@ -13,6 +13,8 @@ import {
   mbv2Get,
 } from "./api";
 
+const WEB_BASE = "https://officialmoviebox.com";
+
 interface StreamPayload {
   subjectId: string;
   title: string;
@@ -20,6 +22,16 @@ interface StreamPayload {
   episode: number;
   detailPath: string;
   dubs: { id: string; label: string }[];
+  selectedDubId?: string;
+  vipLocked?: boolean;
+}
+
+function normalizeTitleKey(value: string): string {
+  return String(value || "")
+    .replace(/\[[^\]]*\]/g, " ")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 }
 
 function parseStreamLink(raw: string): StreamPayload | null {
@@ -36,6 +48,10 @@ function parseStreamLink(raw: string): StreamPayload | null {
               .filter((d: any) => d && d.id)
               .map((d: any) => ({ id: String(d.id), label: String(d.label || "Audio") }))
           : [{ id: subjectId, label: "Original" }];
+      const selectedDubId =
+        typeof obj.selectedDubId === "string" && obj.selectedDubId.trim()
+          ? obj.selectedDubId.trim()
+          : undefined;
       return {
         subjectId,
         title: String(obj.title || "").trim(),
@@ -43,6 +59,8 @@ function parseStreamLink(raw: string): StreamPayload | null {
         episode: Number(obj.episode) || 0,
         detailPath: String(obj.detailPath || ""),
         dubs,
+        ...(selectedDubId ? { selectedDubId } : {}),
+        ...(obj.vipLocked ? { vipLocked: true } : {}),
       };
     } catch {
       return null;
@@ -59,6 +77,45 @@ function parseStreamLink(raw: string): StreamPayload | null {
     };
   }
   return null;
+}
+
+async function resolveWebDetailPath(
+  providerContext: ProviderContext,
+  subjectId: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  try {
+    const res = await providerContext.axios.get(
+      `${WEB_BASE}/wefeed-h5api-bff/detail?subjectId=${encodeURIComponent(subjectId)}`,
+      {
+        headers: {
+          "User-Agent": MBV2_WEB_UA,
+          Accept: "application/json",
+          Referer: `${WEB_BASE}/`,
+          Origin: WEB_BASE,
+        },
+        timeout: 6000,
+        signal,
+        validateStatus: () => true,
+      },
+    );
+    if (!res || res.status < 200 || res.status >= 300) return "";
+    const body =
+      typeof res.data === "string"
+        ? (() => {
+            try {
+              return JSON.parse(res.data);
+            } catch {
+              return null;
+            }
+          })()
+        : res.data;
+    const subject = body?.data?.subject;
+    if (!subject || subject.hasResource === false) return "";
+    return typeof subject.detailPath === "string" ? subject.detailPath.trim() : "";
+  } catch {
+    return "";
+  }
 }
 
 function inferStreamType(item: any, url: string): "m3u8" | "dash" | "mp4" | "mkv" {
@@ -204,79 +261,141 @@ export const getStream = async function ({
       }),
     );
 
-    // Primary full-length fallback: reuse MovieBox Web Play V2 (encrypted H5 API with real detailPath slug)
-    // whenever Mobile BFF only returns the 23s placeholder clip or empty streams.
+    // Primary full-length fallback: resolve the exact H5 detailPath per subjectId
+    // via officialmoviebox.com/wefeed-h5api-bff/detail?subjectId= (never guesses searchHits[0]),
+    // keeping the selected dub first when the user picked a specific language.
+    if (streams.length === 0) {
+      const orderedDubs = payload.selectedDubId
+        ? [
+            ...payload.dubs.filter((d) => d.id === payload.selectedDubId),
+            ...payload.dubs.filter((d) => d.id !== payload.selectedDubId),
+          ]
+        : payload.dubs;
+
+      for (const dub of orderedDubs.slice(0, 4)) {
+        const dp =
+          (dub.id === payload.subjectId && payload.detailPath) ||
+          (await resolveWebDetailPath(providerContext, dub.id, signal));
+        if (!dp) continue;
+        try {
+          const isSeries = payload.season > 0 && payload.episode > 0;
+          const webPayload = JSON.stringify({
+            subjectId: dub.id,
+            detailPath: dp,
+            language: dub.label,
+            season: isSeries ? payload.season : 0,
+            episode: isSeries ? payload.episode : 1,
+          });
+          const webStreams = await getWebStream({
+            link: webPayload,
+            type: isSeries ? "series" : "movie",
+            signal: signal as AbortSignal,
+            providerContext,
+            isDownload,
+          });
+          for (const ws of webStreams) {
+            if (!ws?.link || seen.has(ws.link)) continue;
+            seen.add(ws.link);
+            streams.push({
+              ...ws,
+              server: ws.server.startsWith("MovieBox")
+                ? ws.server
+                : `MovieBox V2 • ${ws.server}`,
+            });
+          }
+          // If the user explicitly picked a dub and it resolved playable streams, keep them focused.
+          if (streams.length > 0 && payload.selectedDubId === dub.id) break;
+          if (streams.length > 0 && !payload.selectedDubId) break;
+        } catch {
+          // Try next dub or strict title fallback below.
+        }
+      }
+    }
+
+    // Secondary fallback: strict title search on MovieBox Web (never falls back to unrelated searchHits[0]).
     if (streams.length === 0 && payload.title) {
       try {
         const cleanQuery = payload.title
           .replace(/\[[^\]]*\]/g, "")
           .replace(/\s+/g, " ")
           .trim();
-        const searchHits = await getWebSearchPosts({
-          searchQuery: cleanQuery || payload.title,
-          page: 1,
-          providerValue: "movieBoxWeb",
-          signal: signal as AbortSignal,
-          providerContext,
-        });
-        const normTarget = cleanQuery.toLowerCase();
-        const match =
-          searchHits.find((h) => h.title.toLowerCase().includes(normTarget)) ||
-          searchHits[0];
-        if (match?.link) {
-          const webMeta = await getWebMeta({
-            link: match.link,
+        const targetKey = normalizeTitleKey(cleanQuery);
+        if (targetKey) {
+          const searchHits = await getWebSearchPosts({
+            searchQuery: cleanQuery,
+            page: 1,
+            providerValue: "movieBoxWeb",
+            signal: signal as AbortSignal,
             providerContext,
           });
-          let targetLink = "";
-          let targetType = webMeta.type || "movie";
-          if (payload.season > 0 && payload.episode > 0) {
-            const seasonGroup =
-              webMeta.linkList.find((g) => {
-                const m = /season\s*(\d+)/i.exec(g.title || "");
-                return m && Number(m[1]) === payload.season;
-              }) || webMeta.linkList[0];
-            if (seasonGroup?.episodesLink) {
-              const eps = await getWebEpisodes({
-                url: seasonGroup.episodesLink,
-                providerContext,
-              });
-              const ep =
-                eps.find((e) => {
-                  const m = /episode\s*(\d+)|e(\d+)/i.exec(e.title || "");
-                  return m && Number(m[1] || m[2]) === payload.episode;
-                }) || eps[payload.episode - 1] || eps[0];
-              targetLink = ep?.link || "";
-              targetType = "series";
-            } else if (seasonGroup?.directLinks?.length) {
-              const dl =
-                seasonGroup.directLinks[payload.episode - 1] ||
-                seasonGroup.directLinks[0];
-              targetLink = dl?.link || "";
-              targetType = dl?.type || "series";
-            }
-          } else {
-            const dl = webMeta.linkList[0]?.directLinks?.[0];
-            targetLink = dl?.link || "";
-            targetType = dl?.type || "movie";
-          }
-          if (targetLink) {
-            const webStreams = await getWebStream({
-              link: targetLink,
-              type: targetType,
-              signal: signal as AbortSignal,
+          const match = searchHits.find((h) => {
+            const hitKey = normalizeTitleKey(h.title);
+            return hitKey === targetKey || hitKey.startsWith(`${targetKey} `) || hitKey.endsWith(` ${targetKey}`);
+          });
+          if (match?.link) {
+            const webMeta = await getWebMeta({
+              link: match.link,
               providerContext,
-              isDownload,
             });
-            for (const ws of webStreams) {
-              if (!ws?.link || seen.has(ws.link)) continue;
-              seen.add(ws.link);
-              streams.push({
-                ...ws,
-                server: ws.server.startsWith("MovieBox")
-                  ? ws.server
-                  : `MovieBox V2 • ${ws.server}`,
+            const selectedDub = payload.dubs.find((d) => d.id === payload.selectedDubId);
+            const selectedLabel = (selectedDub?.label || "").toLowerCase().replace(/\s+dub$/, "").trim();
+            const isSeries = payload.season > 0 && payload.episode > 0;
+            const preferredGroup =
+              (selectedLabel &&
+                webMeta.linkList.find((g) => g.title.toLowerCase().includes(selectedLabel))) ||
+              webMeta.linkList[0];
+            let targetLink = "";
+            let targetType = webMeta.type || (isSeries ? "series" : "movie");
+            if (isSeries && preferredGroup) {
+              if (preferredGroup.episodesLink) {
+                const eps = await getWebEpisodes({
+                  url: preferredGroup.episodesLink,
+                  providerContext,
+                });
+                const ep =
+                  eps.find(
+                    (e) =>
+                      e.seasonNumber === payload.season &&
+                      e.episodeNumber === payload.episode,
+                  ) ||
+                  eps.find((e) => {
+                    const m = /s(\d+)\s*e(\d+)/i.exec(e.title || "");
+                    return (
+                      m &&
+                      Number(m[1]) === payload.season &&
+                      Number(m[2]) === payload.episode
+                    );
+                  });
+                targetLink = ep?.link || "";
+                targetType = "series";
+              } else if (preferredGroup.directLinks?.length) {
+                const dl = preferredGroup.directLinks[payload.episode - 1];
+                targetLink = dl?.link || "";
+                targetType = dl?.type || "series";
+              }
+            } else {
+              const dl = preferredGroup?.directLinks?.[0];
+              targetLink = dl?.link || "";
+              targetType = dl?.type || "movie";
+            }
+            if (targetLink) {
+              const webStreams = await getWebStream({
+                link: targetLink,
+                type: targetType,
+                signal: signal as AbortSignal,
+                providerContext,
+                isDownload,
               });
+              for (const ws of webStreams) {
+                if (!ws?.link || seen.has(ws.link)) continue;
+                seen.add(ws.link);
+                streams.push({
+                  ...ws,
+                  server: ws.server.startsWith("MovieBox")
+                    ? ws.server
+                    : `MovieBox V2 • ${ws.server}`,
+                });
+              }
             }
           }
         }
@@ -298,7 +417,7 @@ export const getStream = async function ({
               Accept: "application/json",
               Referer: `${site}/spa/videoPlayPage/movies/${dp || payload.subjectId}?id=${payload.subjectId}&type=/movie/detail&detailSe=${payload.season}&detailEp=${payload.episode}&lang=en`,
             },
-            timeout: 8000,
+            timeout: 5000,
             signal,
             validateStatus: () => true,
           });
@@ -321,6 +440,12 @@ export const getStream = async function ({
           // Try next web mirror.
         }
       }
+    }
+
+    if (streams.length === 0 && payload.vipLocked) {
+      throw new Error(
+        "This title is VIP-locked on MovieBox (preview only on guest sessions) and is not available on MovieBox Web.",
+      );
     }
 
     const enriched = await attachHlsDownloadOptions(

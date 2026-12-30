@@ -424,3 +424,125 @@ test("movieBoxV2 drops 23s placeholder clip and honors signHeaderKey", async () 
   assert.equal(streams[0].link, "https://cdn.example/real_movie.mp4");
   assert.equal(streams[0].headers["X-MB-Token"], "sig123");
 });
+
+test("movieBoxV2 exposes every dub in linkList and resolves selected dub via H5 detail (never unrelated searchHits[0])", async () => {
+  const metaMod = loadDist("dist/movieBoxV2/meta.js");
+  const streamMod = loadDist("dist/movieBoxV2/stream.js");
+
+  const ctx = {
+    axios: {
+      get: async (url) => {
+        if (url.includes("apig.inmoviebox.com")) {
+          return { status: 200, headers: { "x-user": JSON.stringify({ token: "guest_tok" }) }, data: {} };
+        }
+        if (url.includes("/subject-api/get?subjectId=300")) {
+          return {
+            status: 200,
+            headers: {},
+            data: {
+              data: {
+                subjectId: "300",
+                subjectType: 1,
+                title: "Multi Dub Movie",
+                dubs: [
+                  { subjectId: "300", lanName: "Original Audio" },
+                  { subjectId: "301", lanName: "Hindi dub" },
+                  { subjectId: "302", lanName: "Tamil dub" },
+                ],
+              },
+            },
+          };
+        }
+        if (url.includes("/subject-api/get?subjectId=400")) {
+          return {
+            status: 200,
+            headers: {},
+            data: {
+              data: {
+                subjectId: "400",
+                subjectType: 2,
+                title: "VIP Series",
+                vipInfo: { requireMemberType: 1, previewSeconds: 300 },
+                dubs: [
+                  { subjectId: "400", lanName: "Original Audio" },
+                  { subjectId: "401", lanName: "Hindi dub" },
+                ],
+              },
+            },
+          };
+        }
+        if (url.includes("/subject-api/season-info?subjectId=400")) {
+          return { status: 200, headers: {}, data: { data: { seasons: [{ se: 1, maxEp: 2 }] } } };
+        }
+        if (url.includes("/subject-api/play-info")) {
+          return {
+            status: 200,
+            headers: {},
+            data: {
+              data: {
+                streams: [
+                  {
+                    url: "https://macdn.aoneroom.com/other/2026/10/10/80da52722ee7de7a4303290af6783424.mp4",
+                    duration: 23,
+                    size: "824720",
+                  },
+                ],
+              },
+            },
+          };
+        }
+        if (url.includes("officialmoviebox.com/wefeed-h5api-bff/detail?subjectId=301")) {
+          return {
+            status: 200,
+            headers: {},
+            data: { data: { subject: { detailPath: "multi-dub-hindi", hasResource: true } } },
+          };
+        }
+        if (url.includes("officialmoviebox.com/wefeed-h5api-bff/detail?subjectId=")) {
+          return { status: 404, headers: {}, data: {} };
+        }
+        if (url.includes("/web/searchResult")) {
+          return {
+            status: 200,
+            headers: {},
+            data: '<html><body><a href="/detail/unrelated-show"><h2>Percy Jackson</h2></a></body></html>',
+          };
+        }
+        if (url.includes("officialmoviebox.com/wefeed-h5api-bff/subject/play/v2")) {
+          return { status: 200, headers: {}, data: { code: 0, data: { hasResource: false, streams: [] } } };
+        }
+        if (url.includes("/wefeed-h5api-bff/subject/play?subjectId=301") && url.includes("detailPath=multi-dub-hindi")) {
+          return {
+            status: 200,
+            headers: {},
+            data: {
+              data: {
+                streams: [{ url: "https://cdn.example/hindi.mp4", resolutions: "1080", format: "MP4" }],
+              },
+            },
+          };
+        }
+        return { status: 404, headers: {}, data: {} };
+      },
+      post: async () => ({ status: 404, headers: {}, data: {} }),
+    },
+  };
+
+  const movieInfo = await metaMod.getMeta({ link: "mbv2|300", providerContext: ctx });
+  assert.deepEqual(Array.from(movieInfo.linkList.map((g) => g.title)), ["Original Audio", "Hindi dub", "Tamil dub"]);
+  const hindiPayload = JSON.parse(movieInfo.linkList[1].directLinks[0].link);
+  assert.equal(hindiPayload.selectedDubId, "301");
+  assert.equal(hindiPayload.dubs[0].id, "301");
+
+  const seriesInfo = await metaMod.getMeta({ link: "mbv2|400", providerContext: ctx });
+  assert.deepEqual(Array.from(seriesInfo.linkList.map((g) => g.title)), [
+    "Season 1 • Original Audio",
+    "Season 1 • Hindi dub",
+  ]);
+  const vipPayload = JSON.parse(seriesInfo.linkList[0].directLinks[0].link);
+  assert.equal(vipPayload.vipLocked, true);
+  await assert.rejects(
+    streamMod.getStream({ link: seriesInfo.linkList[0].directLinks[0].link, type: "series", providerContext: ctx }),
+    /VIP-locked/,
+  );
+});

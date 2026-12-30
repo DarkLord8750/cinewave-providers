@@ -18,6 +18,8 @@ function makeStreamLink(
   episode: number,
   detailPath: string,
   dubs: { id: string; label: string }[],
+  selectedDubId?: string,
+  vipLocked?: boolean,
 ): string {
   return JSON.stringify({
     provider: "movieBoxV2",
@@ -27,7 +29,18 @@ function makeStreamLink(
     episode,
     detailPath,
     dubs,
+    ...(selectedDubId ? { selectedDubId } : {}),
+    ...(vipLocked ? { vipLocked: true } : {}),
   });
+}
+
+function orderDubsForSelection(
+  dubs: { id: string; label: string }[],
+  selectedId: string,
+): { id: string; label: string }[] {
+  const chosen = dubs.find((d) => d.id === selectedId);
+  if (!chosen) return dubs;
+  return [chosen, ...dubs.filter((d) => d.id !== selectedId)];
 }
 
 export const getMeta = async function ({
@@ -93,19 +106,55 @@ export const getMeta = async function ({
       dubs.push({ id: subjectId, label: "Original" });
     }
 
+    const vipLocked = Number(detail.vipInfo?.requireMemberType) >= 1;
+    const hasMultipleDubs = dubs.length > 1;
     const linkList: Link[] = [];
 
     if (!isSeries) {
-      linkList.push({
-        title: "Movie",
-        directLinks: [
-          {
-            title: "Play",
-            link: makeStreamLink(subjectId, title, 0, 0, detailPath, dubs),
-            type: "movie",
-          },
-        ],
-      });
+      if (hasMultipleDubs) {
+        for (const dub of dubs) {
+          linkList.push({
+            title: dub.label,
+            directLinks: [
+              {
+                title: dub.label,
+                link: makeStreamLink(
+                  dub.id,
+                  title,
+                  0,
+                  0,
+                  detailPath,
+                  orderDubsForSelection(dubs, dub.id),
+                  dub.id,
+                  vipLocked,
+                ),
+                type: "movie",
+              },
+            ],
+          });
+        }
+      } else {
+        const onlyDub = dubs[0];
+        linkList.push({
+          title: "Movie",
+          directLinks: [
+            {
+              title: onlyDub?.label && onlyDub.label !== "Original" ? onlyDub.label : "Play",
+              link: makeStreamLink(
+                subjectId,
+                title,
+                0,
+                0,
+                detailPath,
+                dubs,
+                onlyDub?.id,
+                vipLocked,
+              ),
+              type: "movie",
+            },
+          ],
+        });
+      }
     } else {
       const seasonData = await mbv2Get(
         providerContext,
@@ -115,40 +164,40 @@ export const getMeta = async function ({
       const seasons = Array.isArray(seasonData?.seasons)
         ? seasonData.seasons
         : [];
-      for (const season of seasons) {
+      const activeSeasons = seasons.filter((s: any) => (Number(s?.maxEp) || 0) > 0);
+      const effectiveSeasons =
+        activeSeasons.length > 0 ? activeSeasons : [{ se: 1, maxEp: 1 }];
+
+      for (const season of effectiveSeasons) {
         const se = Number(season?.se) || 1;
-        const maxEp = Math.max(0, Number(season?.maxEp) || 0);
-        if (maxEp <= 0) continue;
-        const directLinks = Array.from({ length: maxEp }, (_, idx) => {
-          const ep = idx + 1;
-          return {
-            title: `Episode ${ep}`,
+        const maxEp = Math.max(1, Number(season?.maxEp) || 1);
+        for (const dub of dubs) {
+          const orderedDubs = orderDubsForSelection(dubs, dub.id);
+          const directLinks = Array.from({ length: maxEp }, (_, idx) => {
+            const ep = idx + 1;
+            return {
+              title: `Episode ${ep}`,
+              seasonNumber: se,
+              episodeNumber: ep,
+              link: makeStreamLink(
+                dub.id,
+                title,
+                se,
+                ep,
+                detailPath,
+                orderedDubs,
+                dub.id,
+                vipLocked,
+              ),
+              type: "series" as const,
+            };
+          });
+          linkList.push({
+            title: hasMultipleDubs ? `Season ${se} • ${dub.label}` : `Season ${se}`,
             seasonNumber: se,
-            episodeNumber: ep,
-            link: makeStreamLink(subjectId, title, se, ep, detailPath, dubs),
-            type: "series" as const,
-          };
-        });
-        linkList.push({
-          title: `Season ${se}`,
-          seasonNumber: se,
-          directLinks,
-        });
-      }
-      if (linkList.length === 0) {
-        linkList.push({
-          title: "Season 1",
-          seasonNumber: 1,
-          directLinks: [
-            {
-              title: "Episode 1",
-              seasonNumber: 1,
-              episodeNumber: 1,
-              link: makeStreamLink(subjectId, title, 1, 1, detailPath, dubs),
-              type: "series",
-            },
-          ],
-        });
+            directLinks,
+          });
+        }
       }
     }
 
